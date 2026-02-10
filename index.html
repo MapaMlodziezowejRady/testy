@@ -1,0 +1,4387 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Interaktywna Mapa Punktów Wolontariatu – Polska</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  text-align: center;
+  background-color: #fff;
+}
+
+#map {
+  width: 80%;
+  height: 600px;
+  margin: 20px auto;
+  border: 2px solid #ccc;
+  border-radius: 10px;
+}
+
+#search {
+  margin: 10px;
+  padding: 6px;
+  width: 320px;
+}
+
+#results {
+  list-style: none;
+  padding: 0;
+  max-width: 320px;
+  margin: 0 auto;
+}
+
+.result-item {
+  cursor: pointer;
+  padding: 6px;
+  background-color: #f8f9fa;
+  border-bottom: 1px solid #ddd;
+}
+
+.result-item:hover {
+  background-color: #e9ecef;
+}
+
+.leaflet-popup-content-wrapper {
+  max-width: 500px;     /* szerokość popupa */
+}
+
+.leaflet-popup-content {
+  width: 480px;         /* realna szerokość treści */
+  white-space: normal; /* zawijanie tekstu */
+  line-height: 1.5;
+}
+
+.leaflet-popup-tip {
+  background: white;
+}
+h1 {
+  letter-spacing: 0.3px;
+}
+h2 {
+  letter-spacing: 0.3px;
+}
+h3 {
+  letter-spacing: 0.3px;
+}
+#logo {
+  position: fixed;
+  bottom: 15px;   /* ⬅ DÓŁ */
+  right: 15px;    /* ⬅ PRAWO */
+  height: 100px;
+  z-index: 1000;
+  background: white;
+  padding: 8px;
+  border-radius: 10px;
+}
+/* ===== LOGOWANIE – WYŚRODKOWANE ===== */
+#loginBox {
+  position: fixed;
+  top: 30%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+
+  width: 380px;
+  padding: 30px;
+
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+
+  text-align: center;
+}
+
+#loginBox h2 {
+  margin-bottom: 10px;
+  font-size: 24px;
+}
+
+#loginBox p {
+  margin-bottom: 20px;
+  color: #555;
+}
+
+#loginBox input {
+  width: 100%;
+  padding: 14px;
+  font-size: 16px;
+
+  box-sizing: border-box;   
+
+  border-radius: 10px;
+  border: 1px solid #ccc;
+  outline: none;
+  text-align: center;
+}
+
+#loginBox input:focus {
+  border-color: #007bff;
+}
+
+#loginBox button {
+  width: 100%;
+  margin-top: 16px;
+  padding: 14px;
+
+  font-size: 16px;
+  font-weight: bold;
+
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+
+  background: #007bff;
+  color: white;
+}
+
+#loginBox button:hover {
+  background: #0056b3;
+}
+
+#loginError {
+  margin-top: 12px;
+  color: red;
+  font-size: 14px;
+}
+</style>
+</head>
+
+<body>
+
+<!-- ===== LOGIN (JEDYNE CO WIDAĆ NA START) ===== -->
+<div id="loginBox" style="
+  max-width:360px;
+  margin:120px auto;
+  padding:20px;
+  border:1px solid #ccc;
+  border-radius:12px;
+  background:#f9f9f9;
+">
+  <h2>Zaloguj się</h2>
+  <p>Podaj zaufany adres e-mail:</p>
+
+  <input
+    type="email"
+    id="emailInput"
+    placeholder="email@example.com"
+    style="width:100%; padding:8px;"
+  >
+
+  <button
+    onclick="checkEmail()"
+    style="margin-top:12px; padding:8px 16px;"
+  >
+    Wejdź
+  </button>
+
+  <p id="loginError" style="color:red; margin-top:10px;"></p>
+</div>
+
+<!-- ===== CAŁA RESZTA STRONY (UKRYTA) ===== -->
+<div id="app" style="display:none;">
+
+  <img src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ63v3TeKiwAx0aeOIjpXYgVVsnKDyV8bD1tA&s" id="logo">
+
+  <h1>Projekt Rady Młodzieżowej przy Parlamentarnym Zespole ds. Młodzieży</h1>
+  <h2>Interaktywna Mapa Wizytówek Radnych</h2>
+
+  <input
+    type="text"
+    id="search"
+    placeholder="Szukaj: nazwa, miasto lub województwo"
+    oninput="searchPoints()"
+    autocomplete="off"
+  />
+
+  <ul id="results"></ul>
+
+  <div id="map"></div>
+
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+// ================= LOGOWANIE =================
+const allowedEmails = [
+  "kamilawnuk64@icloud.com",
+  "jakub.flisek@mswm.pl",
+"igorklimiuk2008@gmail.com",
+"rembiaszkuba@gmail.com",
+"kuba.siwy32@gmail.com",
+"jan.augustyniak09@gmail.com",
+"jk.jan.kozlowski@gmail.com",
+"gutrantt@gmail.com",
+"pawelecm@onet.eu",
+"ryzekmaksymilian@gmail.com",
+"matibylewski@icloud.com",
+"Michal.Olesinski@proton.me",
+"msochalski11@gmail.com",
+"mikosoltysik@gmail.com",
+"bartosz.sijko@outlook.com",
+"w.dudar@wp.pl",
+"kaczmarczykmaciej007@gmail.com",
+"olek99hs@gmail.com",
+"maja.porzycka1502@gmail.com",
+"alicja.bazan2003@gmail.com",
+"antekbaczynski@gmail.com",
+"jakubosia150@gmail.com",
+"jkustra2006@o2.pl",
+"konradzacharski1@gmail.com",
+"lojewskinikodem@gmail.com",
+"lagodzki.patryk@gmail.com",
+"pawel.timoszyk@protonmail.com",
+"tomaszustak09@gmail.com",
+"kozacompo.19@gmail.com",
+"zuzanna.rov@gmail.com",
+"zuzanna@wyderkiewicz.pl",
+"krzysztof.malinowski100@wp.pl",
+"piotr@fajkis.edu.pl",
+"andzelika.cibor@wp.pl",
+"vladtsiurpita@icloud.com",
+"zuza.rozyc@icloud.com",
+"melazetka@gmail.com",
+"filip.klisz@gmail.com",
+"jakubkjkasprzyk@gmail.com",
+"jan.beczkowski@slo5.edu.pl",
+"jonaszkadziolka@gmail.com",
+"konratjanowicz@gmail.com",
+"krzysztof.pawel.zalesny@gmail.com",
+"maciej.glaszcz@gmail.com",
+"maksymilian.nowaczyk@interia.pl",
+"marysiazaborska22@gmail.com",
+"lazowski2017@wp.pl",
+"d3xus213213321321@gmail.com",
+"wdrab@poczta.fm",
+"wiktoriavanessa.2007@gmail.com",
+"Robert.sokolowski@icloud.com",
+"kamil.prusak.kp@gmail.com",
+"ukraineukraineukraine22@gmail.com",
+"aleksanderpiotrowiczvp@gmail.com",
+"filip.cylinski@gmail.com",
+"grzegorz.chodkowski.kg@gmail.com",
+"kubaszalacki@gmail.com",
+"karolchomentowski@gmail.com",
+"mateusz2calkowski@gmail.com",
+"mateuszgwiazda05@outlook.com",
+"matibiznes007@gmail.com",
+"michal.adamogaza@gmail.com",
+"kusmierskipati@gmail.com",
+"perdo.cwiklinski@umww.pl",
+"w.podolski5@wp.pl",
+"jakubhosaniak@gmail.com",
+"martynagapinska25@gmail.com",
+"martynaja0811@gmail.com",
+"mariusz.dabrowski2020@gmail.com",
+"olek.grasiak@gmail.com",
+"mizgalskibartosz@gmail.com",
+"dawidwesolowskipraca@op.pl",
+"filipkreft7@gmail.com",
+"hanbrecz@gmail.com",
+"jasko.slupczynski@gmail.com",
+"janszczepaniuk@op.pl",
+"bednarski.kacper1808@gmail.com",
+"kacper.konczewski1@gmail.com",
+"kornaga.mateusz@wp.pl",
+"oliwia.miskow@wp.pl",
+"tomaszkumor09@gmail.com",
+"zofiaswiderek@gazeta.pl",
+"grzybupoland@outlook.com",
+"bakoskyy003@gmail.com",
+"gdula459@gmail.com",
+"nowakaleksander2003@gmail.com",
+"brunoolejnikkontakt@gmail.com",
+"dominikklasa2008@gmail.com",
+"igorkarpiej@gmail.com",
+"igo2006tv@gmail.com",
+"krisek51@gmail.com",
+"madziakoz.wolontariat@gmail.com",
+"tylikowski.mar@gmail.com",
+"kasprzakp67@gmail.com",
+"fajnyszymon97@gmail.com",
+"rpi.pliszka@gmail.com",
+"a.gerlicki@gmail.com",
+"kamilmencl@gmail.com",
+"sz.jaworski@int.pl",
+"anna.popiel.f@gmail.com",
+"borys.juszkiewicz@gmail.com",
+"kubaczajkakfc@gmail.com",
+"jakub.patrowicz@op.pl",
+"jakub.lukasz.winiarek@gmail.com",
+"karol.tr0211@gmail.com",
+"lenaweronikagrabska@gmail.com",
+"maciej0krzysztof@gmail.com",
+"marceli.rusin@gmail.com",
+"olivski.1235@wp.pl",
+"domachowskioliwier@gmail.com",
+"oliwierstaniszewski@icloud.com",
+"eminowakowskaaa@gmail.com",
+"pskrypko@mickiewicz3.onmicrosoft.com",
+"kwasiborskapaulina3@gmail.com",
+"sppasteczka@gmail.com",
+"twarejko@gmail.com",
+"mateusz200604@gmail.com",
+"kstrzelec.edu@gmail.com",
+"eryklesz23@gmail.com",
+"filipex04@gmail.com",
+"justynajendrzejek@gmail.com",
+"kacper.roszak.kont@gmail.com",
+"marta.j.szulc@gmail.com",
+"mateusz.brzo.03@wp.pl",
+"sergiejko09@gmail.com",
+"weronduda@gmail.com",
+"zofiagil772@gmail.com",
+"zzuzialub@gmail.com",
+"kaa.hannah0@gmail.com",
+"wojciechsoficjalne@gmail.com",
+"hjablonska2009@gmail.com",
+"sergio.goral@gmail.com",
+"czekolada6000@gmail.com",
+"skopinskabarbara2008@gmail.com",
+"Daniel.bulanda@wp.pl",
+"emilia.lesiak@poczta.onet.pl",
+"jankrzyw123@gmail.com",
+"juliawierzgala@gmail.com",
+"itakwlasnie914@gmail.com",
+"magdalena.burek@mlodalewica.pl",
+"musiolmarta@vp.pl",
+"patryk.czaplewski73@gmail.com",
+"wera.bogucka1@gmail.com",
+"wiktorkolakowski36@gmail.com",
+"zosia.wartacz@gmail.com",
+"mkostrzenski.mrdpp@gmail.com",
+"pati.lamparska@o2.pl",
+"geowilk07@gmail.com",
+"kb.bekieszczuk@gmail.com",
+"hachlowski.lukasz@gmail.com",
+"wozniakmalwina1@gmail.com",
+"m.mochocki133@gmail.com",
+"matisky123@wp.pl",
+"nikodem.ciomcia@gmail.com",
+"sergiuszgodlewski@gmail.com",
+"kacpermorycnn@gmail.com",
+"adrianna.weronika.czechowska@gmail.com",
+"julita.bujak@vp.pl",
+"makg.pacz@gmail.com",
+"ada.korn8@gmail.com",
+"aleksandramarczuk.kontakt@gmail.com",
+"malinowska.ameliaa@gmail.com",
+"morawik.bartlomiej@gmail.com",
+"surdykbartek@gmail.com",
+"danielsuszka@wp.pl",
+"hubert06.szy@wp.pl",
+"itokarsky7@gmail.com",
+"gardeckikamil2@gmail.com",
+"pawelgrabowicz0@gmail.com",
+"piotrkrzeszkiewicz3@gmail.com",
+"kawkaodkawki@gmail.com",
+"krzysiek.dudziak07@gmail.com",
+"adamkowalczyk7c@gmail.com",
+"antoniherold@wp.pl",
+"bartek.lenart@op.pl",
+"bartekrz.presonal@gmail.com",
+"kamilpielak20@gmail.com",
+"krzysztofgrabowski0711@gmail.com",
+"nikodemoparowski04@gmail.com",
+"katarzyna.chrzastek63@gmail.com",
+"katarzynakuzanska@gmail.com",
+"kulajakub01@gmail.com",
+"szymonrokicki7@gmail.com",
+"keira.goes.abroad@gmail.com",
+"kingamarosek@wp.pl",
+"wyligalaa@gmail.com",
+"borys9021@gmail.com",
+"julianiesyn.jn@gmail.com",
+"katarzynawojtiuk06@gmail.com",
+"kingasubda@gmail.com",
+"majeczkacygan@gmail.com",
+"maria.jackiewicz222@gmail.com",
+"mariawozniakowska06@gmail.com",
+"martynaj061006@gmail.com",
+"mateusz.mironiak@gmail.com",
+"martyna0610@onet.pl",
+"mela.stanisz@gmail.com",
+"nawrotoliwka@gmail.com",
+"paulina.basinska7@gmail.com",
+"pola.szajkowska@gmail.com",
+"tomaszwnek282@gmail.com",
+"wiktor.pysz@icloud.com",
+"swieckiignacy@gmail.com",
+"bkkrygier2008@wp.pl",
+"julialidiakoziol@gmail.com",
+"dominikstarzycki8@gmail.com",
+"szymonspyra2@gmail.com",
+"alexanderbohatkiewicz@gmail.com",
+"julian.grad123@gmail.com",
+"alicjajanek77@gmail.com",
+"segietaantoni@gmail.com",
+"armandomalesza@wp.pl",
+"bartoszbieganski3112@gmail.com",
+"prokopgabi104@gmail.com",
+"katarzyna.stalmach7@gmail.com",
+"cywinskikrzysztof4@gmail.com",
+"teresamedlakowska@gmail.com",
+"xmartawoznia@gmail.com",
+"p.staniakmrmr@gmail.com",
+"remishaber@gmail.com",
+"kalkowski01@gmail.com",
+"ivokowal3@gmail.com",
+"hania.michon@gmail.com",
+"dawidlud@gmail.com",
+"kuba.kuster@interia.pl",
+"kacpermakarski99@gmail.com",
+"gabi.stawowska@gmail.com",
+"7kaesik@gmail.com",
+"wwalterbach@o2.pl",
+"Pawel_bacior@wp.pl",
+"kamilawnuk64@icloud.com",
+"szelagowskitymon@gmail.com",
+"alicjamaz@icloud.com",
+"filipantonkiewicz070@gmail.com",
+"gg289622@gmail.com",
+"kurylowiczhana@gmail.com",
+"jbmalek.batory@gmail.com",
+"juliawasilewska.kontakt@gmail.com",
+"kmasternak2109@gmail.com",
+"m.geratowski@wp.pl",
+"tywonek.maja1@gmail.com",
+"pochopienmateusz@outlook.com",
+"kucharska.livia@gmail.com",
+"oliwia.liczewska@gmail.com",
+"stanislaw042006@gmail.com",
+"wiktorignpawlikowski@gmail.com",
+"m.kozikowski13@gmail.com",
+"krystian.bulanda00@gmail.com",
+"zofia.renowicka@gmail.com",
+"maja.anna.dykowska@gmail.com",
+"zuziaczuprynska2007@outlook.com",
+"kajetan.ruszkowski@gmail.com",
+"natanekchwalewski@gmail.com",
+"ofolborska3@gmail.com",
+"jas.kozak08@gmail.com",
+"pieniazekjan3@gmail.com",
+"n.maja@interia.pl",
+"dmochowskijuliusz@gmail.com",
+"kmiecik.patryk13@gmail.com",
+"wzalewski52@gmail.com",
+"jakub.retyk@gmail.com",
+"karol.turkiewicz@interia.pl",
+"kacper.wiacek.01@gmail.com",
+"wudarczyk.elina@gmail.com",
+"lilliana.bialek@gmail.com"
+];
+
+function checkEmail() {
+  const email = document.getElementById("emailInput").value.toLowerCase();
+  const error = document.getElementById("loginError");
+
+  if (allowedEmails.includes(email)) {
+    document.getElementById("loginBox").style.display = "none";
+    document.getElementById("app").style.display = "block";
+
+    setTimeout(() => {
+      map.invalidateSize();
+      map.setView([52.1, 19.4], 6);
+    }, 300);
+  } else {
+    error.textContent = "Brak dostępu";
+  }
+}
+// ================= MAPA =================
+const map = L.map('map', {
+  center: [52.1, 19.4],
+  zoom: 6,
+  maxBounds: [[49, 14], [55.5, 24.5]],
+  maxBoundsViscosity: 1.0
+});
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap'
+}).addTo(map);
+
+// ================= WOJEWÓDZTWA =================
+fetch('https://raw.githubusercontent.com/ppatrzyk/polska-geojson/master/wojewodztwa/wojewodztwa-medium.geojson')
+.then(res => res.json())
+.then(data => {
+  L.geoJSON(data, {
+    style: {
+      color: '#444',
+      weight: 1,
+      fillOpacity: 0
+    }
+  }).addTo(map);
+});
+
+// ================= KOLORY WOJEWÓDZTW =================
+const wojColors = {
+  dolnośląskie: "#911eb4",
+  kujawsko_pomorskie: "#42d4f4",
+  lubelskie: "#f032e6",
+  lubuskie: "#3cb44b",
+  łódzkie: "#46f0f0",
+  małopolskie: "#3cb44b",
+  mazowieckie: "#e6194b",
+  opolskie: "#bfef45",
+  podkarpackie: "#964b00",
+  podlaskie: "#469990",
+  pomorskie: "#f58231",
+  śląskie: "#ffe117",
+  świętokrzyskie: "#fabed4",
+  warmińsko_mazurskie: "#4363d8",
+  wielkopolskie: "#4363d8",
+  zachodniopomorskie: "#fabebe"
+};
+
+// ================= IKONA =================
+function createPinIcon(color) {
+  return L.divIcon({
+    className: "",
+    html: `
+      <svg width="32" height="32" viewBox="0 0 24 24">
+        <path d="M12 2C8 2 5 5.4 5 9.5C5 14.75 12 22 12 22C12 22 19 14.75 19 9.5C19 5.4 16 2 12 2Z"
+          fill="${color}" stroke="black" stroke-width="1"/>
+        <circle cx="12" cy="10" r="3" fill="white"/>
+      </svg>
+    `,
+    iconSize: [32, 32],
+    iconAnchor: [16, 32],
+popupAnchor: [0, -36]
+  });
+}
+
+
+const points = [
+{
+  lat: 51.8667,
+  lon: 20.8676,
+  name: "Kamila Wnuk",
+  city: "Grójec",
+  wojewodztwo: "mazowieckie",
+  description: "Koordynatorka ds. Integracji i organizacji posiedzeń w Radzie Młodzieżowej",
+ email: "kamilawnuk64@icloud.com",
+ facebook: "https://www.facebook.com/kamila.wnuk.96"
+},
+  {
+    "lat": 50.4202928,
+    "lon": 18.1193187,
+    "name": "Bartek Kałużny",
+    "city": "Zdzieszowice, Polska",
+    "wojewodztwo": "opolskie",
+    "email": "bkaluzny20@gmail.com",
+    "facebook": "https://www.facebook.com/bartekkaluznyyy"
+  },
+  {
+    "lat": 51.1263106,
+    "lon": 16.9781963,
+    "name": "Daria Wiechno",
+    "city": "Wrocław, Polska",
+    "wojewodztwo": "dolnośląskie",
+    "email": "daria.wiechno@gmail.com",
+    "facebook": "https://www.facebook.com/daria.wiechno"
+  },
+  {
+    "lat": 50.4202928,
+    "lon": 18.1193187,
+    "name": "Bartek Kałużny",
+    "city": "Zdzieszowice",
+    "wojewodztwo": "opolskie",
+    "description": "",
+    "email": "bkaluzny20@gmail.com",
+    "facebook": "https://www.facebook.com/bartekkaluznyyy"
+  },
+  {
+    "lat": 51.1263106,
+    "lon": 16.9781963,
+    "name": "Daria Wiechno",
+    "city": "Wrocław",
+    "wojewodztwo": "dolnośląskie",
+    "description": "",
+    "email": "daria.wiechno@gmail.com",
+    "facebook": "https://www.facebook.com/daria.wiechno"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Tymon Szelągowski",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "szelagowskitymon@gmail.com",
+    "facebook": "https://www.facebook.com/tymon.szelagowski.3"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Klara Uchańska",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "klarauchanska6@gmail.com",
+    "facebook": "https://www.facebook.com/klara.uchanska2007"
+  },
+  {
+    "lat": 51.7687323,
+    "lon": 19.4569911,
+    "name": "Martyna Jakubowska",
+    "city": "Łódź",
+    "wojewodztwo": "łódzkie",
+    "description": "",
+    "email": "martyna0610@onet.pl/martynaj061006@gmail.com",
+    "facebook": "https://www.facebook.com/share/YkqMYQ29ZcB8B2NY/"
+  },
+  {
+    "lat": 51.3782439,
+    "lon": 20.2931754,
+    "name": "Igor Tokarski",
+    "city": "Opoczno",
+    "wojewodztwo": "łódzkie",
+    "description": "",
+    "email": "itokarsky7@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100017195795632"
+  },
+  {
+    "lat": 54.2608539,
+    "lon": 18.6461908,
+    "name": "Kacper Hajduk",
+    "city": "Pruszcz Gdański",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "khajduk.kontakt@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100017156102526"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Jan Grzybowski",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "grzybupoland@outlook.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100086231854160"
+  },
+  {
+    "lat": 51.8655126,
+    "lon": 20.8675017,
+    "name": "Szymon Kałkowski",
+    "city": "Grójec",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "kalkowski01@gmail.com",
+    "facebook": "https://www.facebook.com/kalkowskiszymon"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Jakub Retyk",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "jakub.retyk@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 49.5044457,
+    "lon": 17.4687138,
+    "name": "Piotr Krzeszkiewicz",
+    "city": "Buk",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "piotrkrzeszkiewicz3@gmail.com",
+    "facebook": "https://www.facebook.com/piotr.krzeszkiewicz/"
+  },
+  {
+    "lat": 53.7981816,
+    "lon": 21.5772462,
+    "name": "Błażej Brozdowski",
+    "city": "Mikołajki",
+    "wojewodztwo": "warmińsko_mazurskie",
+    "description": "",
+    "email": "brozdowskiblazej2006@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100045641201048"
+  },
+  {
+    "lat": 51.1263106,
+    "lon": 16.9781963,
+    "name": "Julia Jabłońska",
+    "city": "Wrocław",
+    "wojewodztwo": "dolnośląskie",
+    "description": "",
+    "email": "Jablonskajulia929@gmail.com",
+    "facebook": "https://www.facebook.com/julia.jablonka.14"
+  },
+  {
+    "lat": 50.2978791,
+    "lon": 18.9544466,
+    "name": "Filip Hornik",
+    "city": "Chorzów",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "hornikfilip6@gmail.com",
+    "facebook": "https://m.facebook.com/filip.hornik.355"
+  },
+  {
+    "lat": 53.0791965,
+    "lon": 18.2246086,
+    "name": "Gracjan Szuwała",
+    "city": "Solec Kujawski ",
+    "wojewodztwo": "kujawsko_pomorskie",
+    "description": "",
+    "email": "gracekszu2003@gmail.com",
+    "facebook": "https://www.facebook.com/gracekszu/"
+  },
+  {
+    "lat": 51.4030357,
+    "lon": 21.1437634,
+    "name": "Mikołaj Maksymiuk",
+    "city": "Miasto Radom",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "m.maksymiuk05@gmail.com",
+    "facebook": "https://web.facebook.com/profile.php?id=100031105550717"
+  },
+  {
+    "lat": 53.7766839,
+    "lon": 20.476507,
+    "name": "Oliwier Sowa",
+    "city": "Olsztyn",
+    "wojewodztwo": "warmińsko-mazurskie",
+    "description": "",
+    "email": "sowa36182@gmail.com",
+    "facebook": "https://www.facebook.com/oliwier.sowa.142"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Maciej Antonii Sulkowski",
+    "city": "m. st. Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "sulkowski.maciej@outlook.com",
+    "facebook": "https://www.facebook.com/maciej.antoni.sulkowski"
+  },
+  {
+    "lat": 51.1263106,
+    "lon": 16.9781963,
+    "name": "Kacper Łuszczyński",
+    "city": "Wrocław",
+    "wojewodztwo": "dolnośląskie",
+    "description": "",
+    "email": "kacper.luszczynskiii@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100010260288919"
+  },
+  {
+    "lat": 51.0205164,
+    "lon": 17.0101098,
+    "name": "Maya Browarna",
+    "city": "Karwiany",
+    "wojewodztwo": "dolnośląskie",
+    "description": "",
+    "email": "mbrowarna18@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100072760650385"
+  },
+  {
+    "lat": 51.7253891,
+    "lon": 19.638648,
+    "name": "Emilia Lesiak",
+    "city": "wieś",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "emilia.lesiak@poczta.onet.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100077177791474"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Marceli Rusin",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "marceli.rusin@gmail.com",
+    "facebook": "https://www.facebook.com/rusin.marceli"
+  },
+  {
+    "lat": 50.2984743,
+    "lon": 18.9492704,
+    "name": "Mateusz Jankowski",
+    "city": "Miasto Chorzów",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "mjankowski515@gmail.com",
+    "facebook": "https://www.facebook.com/mateusz.jankowski.378199"
+  },
+  {
+    "lat": 51.412854,
+    "lon": 19.6886837,
+    "name": "Kinga Marosek",
+    "city": "Piotrków Trybunalski",
+    "wojewodztwo": "łódzkie",
+    "description": "",
+    "email": "KingaMarosek@wp.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100009630609072"
+  },
+  {
+    "lat": 51.2181945,
+    "lon": 22.5546776,
+    "name": "Paweł Frankowski",
+    "city": "Lublin",
+    "wojewodztwo": "lubelskie",
+    "description": "",
+    "email": "pawelfra1@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100022307713278"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Kazimierz Pawlikowski",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "kazimierzpawlikowski1978@gmail.com",
+    "facebook": "https://www.facebook.com/Mr.pawlikowski"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Kamil Prusak",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "kamil.prusak.kp@gmail.com",
+    "facebook": "https://www.facebook.com/kamil.prusak.520"
+  },
+  {
+    "lat": 52.2433944,
+    "lon": 21.2777123,
+    "name": "KAROL ROSIK",
+    "city": "Sulejówek",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "kr.sulejowek@gmail.com",
+    "facebook": "https://www.facebook.com/karol.rosik.3979"
+  },
+  {
+    "lat": 51.7889644,
+    "lon": 21.5921883,
+    "name": "Łukasz Grabowiec",
+    "city": "Łaskarzew",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "lgrabowiec14@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 50.3308692,
+    "lon": 19.2078918,
+    "name": "Paweł Wywrot",
+    "city": "Dąbrowa Górnicza",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "pawywrot@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 51.1263106,
+    "lon": 16.9781963,
+    "name": "Igor Przystasz",
+    "city": "Wrocław",
+    "wojewodztwo": "dolnośląskie",
+    "description": "",
+    "email": "przystaszigor9@gmail.com",
+    "facebook": "https://www.facebook.com/igor.przystasz7"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Aleksandra Więckowska",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "alexandra.wieckowska0612@gmail.com",
+    "facebook": "https://www.facebook.com/share/kHZ8ApLcYZSn5CMA/?mibextid=LQQJ4d"
+  },
+  {
+    "lat": 50.8540285,
+    "lon": 20.6099157,
+    "name": "Wiktoria Mazurczak",
+    "city": "Kielce",
+    "wojewodztwo": "świętokrzyskie",
+    "description": "",
+    "email": "mazurczakwiktoria21@gmail.com",
+    "facebook": "https://www.facebook.com/share/YMrqdjQeeva8biKZ/"
+  },
+  {
+    "lat": 54.6060682,
+    "lon": 18.2317861,
+    "name": "Jakub Krywald",
+    "city": "Wejherowo",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "krywaldj@gmail.com",
+    "facebook": "https://www.facebook.com/kubakrywald"
+  },
+  {
+    "lat": 50.8540285,
+    "lon": 20.6099157,
+    "name": "Dawid Albowicz",
+    "city": "Kielce",
+    "wojewodztwo": "świętokrzyskie",
+    "description": "",
+    "email": "Albowiczdawid@gmail.com",
+    "facebook": "https://www.facebook.com/dawid.albowicz"
+  },
+  {
+    "lat": 51.7444956,
+    "lon": 19.817966,
+    "name": "Marcin Latek",
+    "city": "Koluszki",
+    "wojewodztwo": "łódzkie",
+    "description": "",
+    "email": "latek1999@gmail.com",
+    "facebook": "https://www.facebook.com/LatekMarcin"
+  },
+  {
+    "lat": 49.7710809,
+    "lon": 19.2196505,
+    "name": "Klaudiusz Pawlikowski",
+    "city": "Międzybrodzie Żywieckie",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "Klaudiuszpawl@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 54.6060682,
+    "lon": 18.2317861,
+    "name": "Borys Szymański",
+    "city": "Wejherowo",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "borys9021@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100069785755702"
+  },
+  {
+    "lat": 54.4447922,
+    "lon": 18.5684902,
+    "name": "Marek Dziedzic",
+    "city": "Sopot",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "marek-dd@hotmail.com",
+    "facebook": "https://www.facebook.com/marek.dziedzic.5283"
+  },
+  {
+    "lat": 53.8239584,
+    "lon": 22.3619165,
+    "name": "Przemysław Sadowski",
+    "city": "Ełk",
+    "wojewodztwo": "warmińsko-mazurskie",
+    "description": "",
+    "email": "p.sadowski.986@studms.ug.edu.pl",
+    "facebook": "https://www.facebook.com/przemek.sadowski.9615"
+  },
+  {
+    "lat": 53.1275051,
+    "lon": 23.1470509,
+    "name": "Dawid Chowański",
+    "city": "Białystok",
+    "wojewodztwo": "podlaskie",
+    "description": "",
+    "email": "chowanskidawid.wazne@gmail.com",
+    "facebook": "https://www.facebook.com/dawid.chowanski.77"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Mikołaj",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "mikimel34567@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=61550300945570"
+  },
+  {
+    "lat": 52.9908208,
+    "lon": 22.883005,
+    "name": "Szymon Łapiński",
+    "city": "Łapy",
+    "wojewodztwo": "podlaskie",
+    "description": "",
+    "email": "lapy1605@wp.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100026530461194"
+  },
+  {
+    "lat": 51.5466412,
+    "lon": 23.553219,
+    "name": "Kamil Pielak",
+    "city": "Włodawa",
+    "wojewodztwo": "lubelskie",
+    "description": "",
+    "email": "kamilpielak20@gmail.com",
+    "facebook": "https://www.facebook.com/kamil.pielak.77"
+  },
+  {
+    "lat": 54.4288032,
+    "lon": 18.798327,
+    "name": "Jakub Hamanowicz",
+    "city": "Gdańsk",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "jhamanowicz@gnaol.com",
+    "facebook": "https://www.facebook.com/jakubhamanowicz.gdansk"
+  },
+  {
+    "lat": 51.250559,
+    "lon": 22.5701022,
+    "name": "Cyprian Wiczuk",
+    "city": "Lublin",
+    "wojewodztwo": "lubelskie",
+    "description": "",
+    "email": "Cyprianwiczuk@gmail.com",
+    "facebook": "https://www.facebook.com/cyprian.wiczuk"
+  },
+  {
+    "lat": 51.2530334,
+    "lon": 22.1207174,
+    "name": "Katarzyna Chrząstek",
+    "city": "Niezabitów",
+    "wojewodztwo": "lubelskie",
+    "description": "",
+    "email": "katarzyna.chrzastek63@gmail.com",
+    "facebook": "https://www.facebook.com/katarzyna.chrzastek333"
+  },
+  {
+    "lat": 53.1275051,
+    "lon": 23.1470509,
+    "name": "Michał Dworakowski",
+    "city": "Białystok",
+    "wojewodztwo": "podlaskie",
+    "description": "",
+    "email": "dworakowskimichal9@gmail.com",
+    "facebook": "https://www.facebook.com/michal.dworakowski.7"
+  },
+  {
+    "lat": 51.2629415,
+    "lon": 18.4642974,
+    "name": "Fabian Marciniak",
+    "city": "Biała Rządowa",
+    "wojewodztwo": "łódzkie",
+    "description": "",
+    "email": "fabian.marciniak@wp.pl",
+    "facebook": "https://www.facebook.com/fabian.marciniak.39"
+  },
+  {
+    "lat": 52.4082663,
+    "lon": 16.9335199,
+    "name": "Nicole Kluczyńska",
+    "city": "Poznań",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "kluczynska03@wp.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100010043640817"
+  },
+  {
+    "lat": 51.13985,
+    "lon": 19.86796,
+    "name": "Kacper Dąbrowski",
+    "city": "Bąkowa Góra",
+    "wojewodztwo": "łódzkie",
+    "description": "",
+    "email": "kacperdabrowski20007@gmail.com",
+    "facebook": "https://www.facebook.com/share/XFdgbwsfYUcdLkBG/"
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Juliusz Dmochowski",
+    "city": "Kraków",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "dmochowskijuliusz@gmail.com",
+    "facebook": "https://m.facebook.com/Jul1uszDmochowski"
+  },
+  {
+    "lat": 53.3089775,
+    "lon": 15.0316459,
+    "name": "Jakub Siwy",
+    "city": "Stargard",
+    "wojewodztwo": "zachodniopomorskie",
+    "description": "",
+    "email": "kuba.siwy32@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100008912532783"
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Wojciech Zalewski",
+    "city": "Kraków",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "wzalewski52@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 53.9768604,
+    "lon": 20.7459137,
+    "name": "Wiktor Łoński",
+    "city": "Jeziorany",
+    "wojewodztwo": "warmińsko-mazurskie",
+    "description": "",
+    "email": "wiktoroski@yahoo.com",
+    "facebook": "https://www.facebook.com/share/bzPvR4wt3RcyN49A/?mibextid=LQQJ4d"
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Alicja Bazan",
+    "city": "Kraków",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "alicja.bazan2003@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100013601925396"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Piotr Maciejewski",
+    "city": "Warszawie",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "piotr.maciejewski55@outlook.com",
+    "facebook": "https://facebook.com/share/Zt3Js5j6fD6n8j5i/?mibextid=LQQJ4d"
+  },
+  {
+    "lat": 50.369624,
+    "lon": 19.2890465,
+    "name": "Bartosz Stanek",
+    "city": "Dąbrowa Górnicza",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "bartosz.stanek02@gmail.com",
+    "facebook": "https://www.facebook.com/bartosz.stanek.731"
+  },
+  {
+    "lat": 54.4288032,
+    "lon": 18.798327,
+    "name": "Oliwier Strczewski",
+    "city": "Gdańsk",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "oliwierjanstarczewski@gmail.com",
+    "facebook": "https://www.facebook.com/oliwerstarczewski"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Michał Wyderka",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "michalwyderka1@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100022596676700"
+  },
+  {
+    "lat": 54.5164982,
+    "lon": 18.5402738,
+    "name": "Patryk Stachyra",
+    "city": "Gdynia",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "patryk.stachyra@interia.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100012707625423"
+  },
+  {
+    "lat": 49.610304,
+    "lon": 20.7149366,
+    "name": "Patryk Siołkowski",
+    "city": "Nowy Sącz",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "d3xus213213321321@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100070986678077"
+  },
+  {
+    "lat": 50.8089997,
+    "lon": 19.1244089,
+    "name": "Szymon Błażejowski",
+    "city": "Częstochowa",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "szymontvbiznes@gmail.com",
+    "facebook": "https://pl-pl.facebook.com/profile.php?id=100017293538800"
+  },
+  {
+    "lat": 52.0222764,
+    "lon": 20.055363,
+    "name": "Łukasz Czajkowski",
+    "city": "Bełchów",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "lukaszczajkowski123@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100049887962850"
+  },
+  {
+    "lat": 51.9740309,
+    "lon": 20.5126683,
+    "name": "Aleksandra Wieteska",
+    "city": "Mszczonów",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "alewiet0404@gmail.com",
+    "facebook": "https://www.facebook.com/ola.wieteska.14/"
+  },
+  {
+    "lat": 52.1711968,
+    "lon": 21.3039625,
+    "name": "Maciej Pomorski",
+    "city": "Wiązowna",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "mpomorski01@gmail.com",
+    "facebook": "https://www.facebook.com/share/jxufm4rqgnRU6H9C/"
+  },
+  {
+    "lat": 52.743229,
+    "lon": 18.9192492,
+    "name": "Mateusz Pruchnicki",
+    "city": "Lubanie",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "MatiPruchnicki64@wp.pl",
+    "facebook": "https://www.facebook.com/matipruchnicki64/"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Filip Żółcik",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "filipzolcik@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100012266558668"
+  },
+  {
+    "lat": 52.6603872,
+    "lon": 19.071948,
+    "name": "Filip Komorowski",
+    "city": "Włocławek",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "filipkomorowski11@gmail.com",
+    "facebook": "https://www.facebook.com/filip.komorowski.90"
+  },
+  {
+    "lat": 51.1263106,
+    "lon": 16.9781963,
+    "name": "Marcel Włosik",
+    "city": "Wrocław",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "mwlosik.kontakt@gmail.com",
+    "facebook": "https://www.facebook.com/centrum.lamarcel"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Hanna Kuryłowicz",
+    "city": "Warszawa",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "kurylowiczhana@gmail.com",
+    "facebook": "https://www.facebook.com/kurylowiczhana"
+  },
+  {
+    "lat": 54.4288032,
+    "lon": 18.798327,
+    "name": "Nina Katka",
+    "city": "Gdańsk",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "nin.katka@gmail.com",
+    "facebook": "https://www.facebook.com/nina.katka/"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Julia Najmark",
+    "city": "Warszawa",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "julia.najmark@gmail.com",
+    "facebook": "https://www.facebook.com/julia.najmark.7"
+  },
+  {
+    "lat": 51.8436068,
+    "lon": 16.5804227,
+    "name": "Damian Ścimborski",
+    "city": "Leszno",
+    "wojewodztwo": "lubelskie",
+    "description": "",
+    "email": "damian.scimborski@mlodalewica.pl",
+    "facebook": "https://www.facebook.com/ScimborskiDamian"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Maciej Rajczak",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "maciejrajczak@wp.pl",
+    "facebook": "https://www.facebook.com/maciej.rajczak.900"
+  },
+  {
+    "lat": 52.1425551,
+    "lon": 20.7170701,
+    "name": "Jan Kozłowski",
+    "city": "Brwinów",
+    "wojewodztwo": "kujawsko-pomorskie",
+    "description": "",
+    "email": "jk.jan.kozlowski@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100041457231503"
+  },
+  {
+    "lat": 49.7336888,
+    "lon": 18.7402381,
+    "name": "Kamil Trąbała",
+    "city": "Goleszów",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "kamiltrabala2005@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100034225432468"
+  },
+  {
+    "lat": 50.1264981,
+    "lon": 19.0067846,
+    "name": "Szymon Kopczyk",
+    "city": "Tychy",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "fajnyszymon97@gmail.com",
+    "facebook": "https://www.facebook.com/share/A1Ph2H3FVcKEiNTW/"
+  },
+  {
+    "lat": 50.2884726,
+    "lon": 18.9703798,
+    "name": "Paweł Cach",
+    "city": "Chorzów",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "pawelcach096@gmail.com",
+    "facebook": "https://www.facebook.com/kornel.konopka.9"
+  },
+  {
+    "lat": 50.5892698,
+    "lon": 16.8111518,
+    "name": "Jakub Rembiasz",
+    "city": "Ząbkowice Śląskie",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "rembiaszkuba@gmail.com",
+    "facebook": "https://www.facebook.com/jakub.rembiasz.kubirempl"
+  },
+  {
+    "lat": 50.5892698,
+    "lon": 16.8111518,
+    "name": "Hubert Koszyk",
+    "city": "Ząbkowice Śląskie",
+    "wojewodztwo": "lubelskie",
+    "description": "",
+    "email": "hubkin09092006@gmail.com",
+    "facebook": "https://www.facebook.com/hubert.koszyk.1/"
+  },
+  {
+    "lat": 52.0338399,
+    "lon": 23.1193948,
+    "name": "Julia Wasilewska",
+    "city": "Biała Podlaska",
+    "wojewodztwo": "podkarpackie",
+    "description": "",
+    "email": "juliawasilewska.kontakt@gmail.com",
+    "facebook": "https://www.facebook.com/juwasilewska"
+  },
+  {
+    "lat": 52.2913319,
+    "lon": 21.2605662,
+    "name": "Zuzanna Nosek",
+    "city": "Zielonka",
+    "wojewodztwo": "łódzkie",
+    "description": "",
+    "email": "Zuzannanosekmswwm@gmail.com",
+    "facebook": "https://www.facebook.com/zuzanna.nosek.14"
+  },
+  {
+    "lat": 53.5017832,
+    "lon": 18.4227509,
+    "name": "Kamil Gretkowski",
+    "city": "Krąplewice",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "kamilgretkowski7@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100015003036364"
+  },
+  {
+    "lat": 50.5892698,
+    "lon": 16.8111518,
+    "name": "Oliwia Miśków",
+    "city": "Ząbkowice Śląskie",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "oliwia.miskow@wp.pl",
+    "facebook": "https://www.facebook.com/oliwia.miskow"
+  },
+  {
+    "lat": 50.6432152,
+    "lon": 18.6860586,
+    "name": "Tomasz Henryk Koza",
+    "city": "Lubliniec",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "kozacompo.19@Gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 49.8688107,
+    "lon": 21.653553,
+    "name": "Katarzyna Stalmach",
+    "city": "Wiśniowa",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "katarzyna.stalmach7@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100009005785881"
+  },
+  {
+    "lat": 51.7687323,
+    "lon": 19.4569911,
+    "name": "Mikołaj Śniady",
+    "city": "Łódź",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "mikolajsniady159@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100056519359593"
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Wiktor Pawlikowski",
+    "city": "Kraków.",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "wiktorpawlikowski@o2.pl",
+    "facebook": "https://www.facebook.com/wiktorignacypawlikowski/"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Zofia Gil",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "zofiagil772@gmail.com",
+    "facebook": "https://www.facebook.com/zosia.gil.5648"
+  },
+  {
+    "lat": 50.2137315,
+    "lon": 19.0058848,
+    "name": "Grzegorz Gzik",
+    "city": "Katowice",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "gg289622@gmail.com",
+    "facebook": "https://www.facebook.com/GrzechuEN"
+  },
+  {
+    "lat": 50.3470387,
+    "lon": 18.9231857,
+    "name": "Marek Tylikowski",
+    "city": "Bytom",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "tylikowski.mar@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=61558460927797"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Natalia Ptaszek",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "nacia.ptaszek@gmail.com",
+    "facebook": "https://www.facebook.com/natalkaok21"
+  },
+  {
+    "lat": 54.4397259,
+    "lon": 16.9968076,
+    "name": "Maciej Głaszcz",
+    "city": "Kobylnica",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "maciej.glaszcz@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100072252311882"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Franciszek Potocki",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "F.t.potocki@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100009989747423"
+  },
+  {
+    "lat": 52.1006181,
+    "lon": 21.0468759,
+    "name": "Gabriela Prokop",
+    "city": "Józefosław",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "prokopgabi104@gmail.com",
+    "facebook": "https://www.facebook.com/gabriela.prokop.3720"
+  },
+  {
+    "lat": 50.5837775,
+    "lon": 21.7117863,
+    "name": "Mateusz Wójcik",
+    "city": "Tarnobrzeg",
+    "wojewodztwo": "podkarpackie",
+    "description": "",
+    "email": "matibiznes007@gmail.com",
+    "facebook": "https://www.facebook.com/share/MvkwpUShiLQKATtZ/?mibextid=LQQJ4d"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Michalina Nowakowska",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "michalinanowakowska07@gmail.com",
+    "facebook": "https://www.facebook.com/michalina.nowakowska.98"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Jakub Szaro",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "jakub.szaro@gmail.com",
+    "facebook": "https://www.facebook.com/jakub.szaro.10/"
+  },
+  {
+    "lat": 50.0614093,
+    "lon": 19.9356794,
+    "name": "Jan Kozak",
+    "city": "Miasto Kraków",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "jas.kozak08@gmail.com",
+    "facebook": "https://www.facebook.com/jan.kozak.5030/"
+  },
+  {
+    "lat": 52.4082663,
+    "lon": 16.9335199,
+    "name": "Ziemowit Dziopa",
+    "city": "Poznań",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "ziemowitzapasowy@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100009999136116"
+  },
+  {
+    "lat": 51.9275737,
+    "lon": 15.5490421,
+    "name": "Julianna Kustra",
+    "city": "Zielona Góra",
+    "wojewodztwo": "lubuskie",
+    "description": "",
+    "email": "jkustra2006@o2.pl",
+    "facebook": "https://www.facebook.com/k.julianna.26"
+  },
+  {
+    "lat": 52.5353471,
+    "lon": 19.7136301,
+    "name": "Jakub Patrowicz",
+    "city": "Płock",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "jakub.patrowicz@vp.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100071400274151"
+  },
+  {
+    "lat": 53.1297127,
+    "lon": 18.0294488,
+    "name": "Patryk Kowalski",
+    "city": "Bydgoszcz",
+    "wojewodztwo": "kujawsko-pomorskie",
+    "description": "",
+    "email": "patryk4587@op.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100010477989953"
+  },
+  {
+    "lat": 54.4288032,
+    "lon": 18.798327,
+    "name": "Karol Kokoszka",
+    "city": "Gdańsk",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "Karol1418k@gmail.com",
+    "facebook": "facebook.com/Karol1418K/"
+  },
+  {
+    "lat": 53.7766839,
+    "lon": 20.476507,
+    "name": "Jolanta Mejer",
+    "city": "Olsztyn",
+    "wojewodztwo": "warmińsko-mazurskie",
+    "description": "",
+    "email": "jolamejer@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100009372739308&locale=pl_PL"
+  },
+  {
+    "lat": 53.1275051,
+    "lon": 23.1470509,
+    "name": "Jacek Wawrentowicz",
+    "city": "Białystok",
+    "wojewodztwo": "podlaskie",
+    "description": "",
+    "email": "jacekantonwawrentowicz@gmail.com",
+    "facebook": "https://www.facebook.com/JacekAntonWawrentowicz"
+  },
+  {
+    "lat": 50.3470387,
+    "lon": 18.9231857,
+    "name": "Michał Skowronek",
+    "city": "Bytom",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "skowronekmichal9@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100049419083602"
+  },
+  {
+    "lat": 50.4015072,
+    "lon": 18.903302,
+    "name": "Szymon Szeremeta",
+    "city": "Radzionków",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "szeremetaszymon@gmail.com",
+    "facebook": "https://www.facebook.com/szymon.szeremeta.96?locale=pl_PL"
+  },
+  {
+    "lat": 52.8529055,
+    "lon": 19.6675433,
+    "name": "Julia Grzelecka",
+    "city": "Sierpc",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "grzelacka13@gmail.com",
+    "facebook": "https://www.facebook.com/julia.grzelecka"
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Dawid Kiściński",
+    "city": "Kraków",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "dawidkiscinski@gmail.com",
+    "facebook": "https://www.facebook.com/dawid.kiscinski"
+  },
+  {
+    "lat": 53.0145361,
+    "lon": 18.5965831,
+    "name": "Magdalena Kozłowska",
+    "city": "Toruń",
+    "wojewodztwo": "kujawsko-pomorskie",
+    "description": "",
+    "email": "madziakoz.wolontariat@gmail.com",
+    "facebook": "https://www.facebook.com/blablablekk"
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Mateusz Gwiazda",
+    "city": "Kraków",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "mateuszgwiazda05@outlook.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100070632896038"
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Grzegorz Gil",
+    "city": "Kraków",
+    "wojewodztwo": "małopolskie",
+    "description": "Grzegorz Gil Radny Dzielnicy XV Mistrzejowice",
+    "email": "grzegorz.gil@vp.pl",
+    "facebook": ""
+  },
+  {
+    "lat": 53.1297127,
+    "lon": 18.0294488,
+    "name": "Stanisław Zelek",
+    "city": "Bydgoszcz",
+    "wojewodztwo": "kujawsko-pomorskie",
+    "description": "nie posiadam oficjalnej strony na fb duża część osiągnięć jest na ig: https://www.instagram.com/s_h_zelek/",
+    "email": "stanislaw.h.zelek@wp.pl",
+    "facebook": ""
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Michał Dutka",
+    "city": "Kraków",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "md@d.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100015352982258"
+  },
+  {
+    "lat": 50.3470387,
+    "lon": 18.9231857,
+    "name": "Anna Skrzypczak",
+    "city": "Bytom",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "ann.skrzypczak02@gmail.com",
+    "facebook": "https://www.facebook.com/Ania.Sk"
+  },
+  {
+    "lat": 52.185552,
+    "lon": 20.847642,
+    "name": "Alan Pracki",
+    "city": "Piastów",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "a.pracki@vp.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100071157247850"
+  },
+  {
+    "lat": 51.7582859,
+    "lon": 20.250998,
+    "name": "Zuzanna Rodzik",
+    "city": "Rawa Mazowiecka",
+    "wojewodztwo": "łódzkie",
+    "description": "",
+    "email": "zuziarodzik.50@gmail.com",
+    "facebook": "https://www.facebook.com/zuzia.rodzik.7"
+  },
+  {
+    "lat": 49.9519085,
+    "lon": 18.6023614,
+    "name": "Karolina Orszulak",
+    "city": "Jastrzębie-Zdrój",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "Korszulak15@gmail.com",
+    "facebook": "https://www.facebook.com/karolcia.orszulak"
+  },
+  {
+    "lat": 50.294113,
+    "lon": 18.6657306,
+    "name": "Nikodem Ciomcia",
+    "city": "Gliwice",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "nikodem.ciomcia@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100008841186389"
+  },
+  {
+    "lat": 54.2293263,
+    "lon": 22.3054076,
+    "name": "Nikodem Oparowski",
+    "city": "Błażejewo",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "nikodemoparowski04@gmail.com",
+    "facebook": "https://www.facebook.com/nikodem.oparowski.750"
+  },
+  {
+    "lat": 50.9517307,
+    "lon": 20.5738283,
+    "name": "Paweł Żelazny",
+    "city": "Tumlin Wykień",
+    "wojewodztwo": "świętokrzyskie",
+    "description": "",
+    "email": "pawelzelazny7@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100022972639124"
+  },
+  {
+    "lat": 52.269157,
+    "lon": 21.9104376,
+    "name": "Dawid Boruc",
+    "city": "Wieś- Grębków",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "dawiddawid14012008@wp.pl",
+    "facebook": ""
+  },
+  {
+    "lat": 53.9337255,
+    "lon": 18.3268463,
+    "name": "Antoni Herold",
+    "city": "Zblewo",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "antoniherold@wp.pl",
+    "facebook": "https://www.facebook.com/antek.herold.33"
+  },
+  {
+    "lat": 51.9275737,
+    "lon": 15.5490421,
+    "name": "Hubert Fidali",
+    "city": "Zielona Góra",
+    "wojewodztwo": "lubuskie",
+    "description": "",
+    "email": "fidalihubert@gmail.com",
+    "facebook": "https://www.facebook.com/HubertFidali/?locale=pl_PL"
+  },
+  {
+    "lat": 51.250559,
+    "lon": 22.5701022,
+    "name": "Kazimierz Próchniak",
+    "city": "Lublin",
+    "wojewodztwo": "lubelskie",
+    "description": "",
+    "email": "Itakwlasnie914@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100016658072510"
+  },
+  {
+    "lat": 50.2884726,
+    "lon": 18.9703798,
+    "name": "Amelia Malinowska",
+    "city": "Chorzów",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "malinowska.ameliaa@gmail.com",
+    "facebook": "https://www.facebook.com/amelia.malinowska.902"
+  },
+  {
+    "lat": 50.438651,
+    "lon": 16.6551878,
+    "name": "Dominik Michalczyk",
+    "city": "Kłodzko",
+    "wojewodztwo": "dolnośląskie",
+    "description": "",
+    "email": "dominikklasa2008@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100057905603288"
+  },
+  {
+    "lat": 52.3665196,
+    "lon": 16.809783,
+    "name": "Jacek Lisowski",
+    "city": "Plewiska",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "triplle.j.kontakt@gmail.com",
+    "facebook": "www.facebook.com/tripyldzej"
+  },
+  {
+    "lat": 50.2916337,
+    "lon": 16.8736919,
+    "name": "Wiktoria Malinowska",
+    "city": "Stronie Śląskie",
+    "wojewodztwo": "dolnośląskie",
+    "description": "",
+    "email": "wmalinowska_5@op.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100010066954477"
+  },
+  {
+    "lat": 51.7444956,
+    "lon": 19.817966,
+    "name": "Mateusz Marek Pecyna",
+    "city": "Koluszki",
+    "wojewodztwo": "łódzkie",
+    "description": "",
+    "email": "pecynamateusz22@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 50.3052029,
+    "lon": 19.0275635,
+    "name": "Maja Tywonek",
+    "city": "Siemianowice Śląskie",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "tywonek.maja1@gmail.com",
+    "facebook": "https://www.facebook.com/maja.tywonek.3"
+  },
+  {
+    "lat": 51.4738661,
+    "lon": 15.3929332,
+    "name": "Paweł Bacior",
+    "city": "Nowa Kuźnica",
+    "wojewodztwo": "dolnośląskie",
+    "description": "",
+    "email": "pawel_bacior@wp.pl",
+    "facebook": "https://www.facebook.com/prezes.pbacior?locale=pl_PL"
+  },
+  {
+    "lat": 51.4738661,
+    "lon": 15.3929332,
+    "name": "Paweł Bacior",
+    "city": "Nowa Kuźnica",
+    "wojewodztwo": "opolskie",
+    "description": "",
+    "email": "pawel_bacior@wp.pl",
+    "facebook": "https://www.facebook.com/prezes.pbacior?locale=pl_PL"
+  },
+  {
+    "lat": 49.822118,
+    "lon": 19.0448936,
+    "name": "Jacek Kasprzykowski",
+    "city": "Bielsko-Biała",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "jj.kasp@wp.pl",
+    "facebook": "https://www.facebook.com/jacek.kasprzykowski/"
+  },
+  {
+    "lat": 54.4288032,
+    "lon": 18.798327,
+    "name": "Marcin Marszałek",
+    "city": "Gdańsk",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "marcin.marshall2001@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Julia Wierzgała",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "juliawierzgala@gmail.com",
+    "facebook": "https://www.facebook.com/julia.wierzgala.7"
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Piotr Nawrocki",
+    "city": "Kraków",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "piotr.nawrocki.adam@gmail.com",
+    "facebook": "https://www.facebook.com/piotr.nawrocki.10690"
+  },
+  {
+    "lat": 53.1297127,
+    "lon": 18.0294488,
+    "name": "Adrian Leszczyński",
+    "city": "Bydgoszcz",
+    "wojewodztwo": "kujawsko-pomorskie",
+    "description": "",
+    "email": "leszczynskiadrian911@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 51.416727,
+    "lon": 21.1607392,
+    "name": "Paulina Staniak",
+    "city": "Radom",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "p.staniakmrmr@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 51.0384569,
+    "lon": 21.0820842,
+    "name": "Bartosz Przesłański",
+    "city": "Starachowice",
+    "wojewodztwo": "świętokrzyskie",
+    "description": "",
+    "email": "bartb9639@gmail.com",
+    "facebook": "https://www.facebook.com/bart.bart.7169709/"
+  },
+  {
+    "lat": 50.2884726,
+    "lon": 18.9703798,
+    "name": "Paweł Cach",
+    "city": "Chorzów",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "pawelcach096@gmail.com",
+    "facebook": "https://www.facebook.com/PawelCachkandydatdoRadyMiastaChorzow , https://www.facebook.com/kornel.konopka.9/"
+  },
+  {
+    "lat": 54.4288032,
+    "lon": 18.798327,
+    "name": "Patryk Czaplewski",
+    "city": "Gdańsk",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "patryk.czaplewski73@gmail.com",
+    "facebook": "https://www.facebook.com/czaplewski.patryk"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Adam Kowalczyk",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "adamkowalczyk7c@gmail.com",
+    "facebook": "https://www.facebook.com/adam.kowalczyk.9484941"
+  },
+  {
+    "lat": 50.6668184,
+    "lon": 17.9236408,
+    "name": "Wojciech Talar",
+    "city": "Opole",
+    "wojewodztwo": "opolskie",
+    "description": "",
+    "email": "talarwojciech@outlook.com",
+    "facebook": "https://www.facebook.com/talar.wojciech/"
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Justyna Wojtas",
+    "city": "Kraków",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "justynajoanna14@gmail.com",
+    "facebook": "https://www.facebook.com/justynajoanna.wojtas"
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Aleksander Nowak-Burkiewicz",
+    "city": "Kraków",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "nowakaleksander2003@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100008331433312"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Gustaw Baca-Lonn",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "gustawbacalonn@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Kacper Bednarski",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "bednarski.kacper1808@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 54.0869532,
+    "lon": 18.8000293,
+    "name": "Kacper Kończewski",
+    "city": "Tczew",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "kacper.konczewski1@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100068269705693"
+  },
+  {
+    "lat": 53.9671805,
+    "lon": 18.532113,
+    "name": "Oliwier Domachowski",
+    "city": "Starogard Gdański",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "domachowskioliwier@gmail.com",
+    "facebook": "https://www.facebook.com/jhhjujj"
+  },
+  {
+    "lat": 50.2137315,
+    "lon": 19.0058848,
+    "name": "Szymon Sidło",
+    "city": "Katowice",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "sidloszymonn@gmail.com",
+    "facebook": "https://www.facebook.com/share/GyuVBERi6jYMK4pA/"
+  },
+  {
+    "lat": 53.4301818,
+    "lon": 14.5509623,
+    "name": "Jakub Niedziółka",
+    "city": "Szczecin",
+    "wojewodztwo": "zachodniopomorskie",
+    "description": "",
+    "email": "jakub.niedziolka@student.uj.edu.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100009187169359"
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Gabriela Wilk",
+    "city": "Kraków",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "geowilk07@gmail.com",
+    "facebook": "https://www.facebook.com/gabi.wilkk"
+  },
+{
+    "lat": 50.5803,
+    "lon": 16.5015,
+    "name": "Olivia Kucharska",
+    "city": "Nowa Ruda",
+    "wojewodztwo": "dolnośląskie",
+    "description": "",
+    "email": "kucharska.livia@gmail.com",
+    "facebook": "https://www.facebook.com/olivia.kucharska.92"
+  },
+  {
+    "lat": 52.4064,
+    "lon": 16.9252,
+    "name": "Bartosz Mizgalski",
+    "city": "Poznań",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "Mizgalskibartosz@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100029580737650"
+  },
+  {
+    "lat": 53.0138,
+    "lon": 18.5984,
+    "name": "Julia Niesyn",
+    "city": "Toruń",
+    "wojewodztwo": "kujawsko-pomorskie",
+    "description": "",
+    "email": "julianiesyn.jn@gmail.com",
+    "facebook": "https://www.facebook.com/jula.niesyn"
+  },
+  {
+    "lat": 52.6482,
+    "lon": 19.0678,
+    "name": "Adrianna Dominiak",
+    "city": "Włocławek",
+    "wojewodztwo": "kujawsko-pomorskie",
+    "description": "",
+    "email": "adrianna.dominiak1@o2.pl",
+    "facebook": "https://www.facebook.com/adi.domi.161"
+  },
+  {
+    "lat": 52.2297,
+    "lon": 21.0122,
+    "name": "Jan Szczepaniuk",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "janszczepaniuk@op.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100025107163255&sk=photos"
+  },
+  {
+    "lat": 52.2297,
+    "lon": 21.0122,
+    "name": "Weronika Drab",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "wdrab@poczta.fm",
+    "facebook": ""
+  },
+  {
+    "lat": 52.2297,
+    "lon": 21.0122,
+    "name": "Aleksander Zybrant",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "olekzybrant7@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100073103517717"
+  },
+  {
+    "lat": 52.2297,
+    "lon": 21.0122,
+    "name": "Tomasz Kumor",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "tomaszkumor09@gmail.com",
+    "facebook": "https://www.facebook.com/tomek.kumor.96"
+  },
+  {
+    "lat": 52.0500,
+    "lon": 17.3000,
+    "name": "Oliwier Chudzik",
+    "city": "Modła",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "oliwier.chudzik@mswd.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100013836486510"
+  },
+  {
+    "lat": 52.6482,
+    "lon": 19.0678,
+    "name": "Julia Kwaśniewska",
+    "city": "Włocławek",
+    "wojewodztwo": "kujawsko-pomorskie",
+    "description": "",
+    "email": "kwasniewskajulia800@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 50.8661,
+    "lon": 20.6286,
+    "name": "Łukasz Pysiak",
+    "city": "Kielce",
+    "wojewodztwo": "świętokrzyskie",
+    "description": "",
+    "email": "lukasz.pysiak@protonmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 49.7220,
+    "lon": 19.0280,
+    "name": "Patryk Kmiecik",
+    "city": "Kierlikówka",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "kmiecik.patryk13@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=61558835847068"
+  },
+  {
+    "lat": 50.4000,
+    "lon": 16.5000,
+    "name": "Jonasz Bulaczek",
+    "city": "Krosnowice",
+    "wojewodztwo": "dolnośląskie",
+    "description": "",
+    "email": "2005jonasz@gmail.com",
+    "facebook": "https://www.facebook.com/jonasz.clashofclansjonus"
+  },
+  {
+    "lat": 52.1050,
+    "lon": 21.2610,
+    "name": "Krystian Kiełtyka",
+    "city": "Otwock",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "kieltykakrystian16@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 53.1325,
+    "lon": 23.1688,
+    "name": "Kacper Lenard",
+    "city": "Białystok",
+    "wojewodztwo": "podlaskie",
+    "description": "",
+    "email": "kacperlenard69@gmail.com",
+    "facebook": "https://www.facebook.com/kacper.lenard.5"
+  },
+  {
+    "lat": 53.4285,
+    "lon": 14.5528,
+    "name": "Maria Woźniakowska",
+    "city": "Szczecin",
+    "wojewodztwo": "zachodniopomorskie",
+    "description": "",
+    "email": "mariawozniakowska06@gmail.com",
+    "facebook": "https://www.facebook.com/share/jdavFUJrL9KJFnJv/?mibextid=LQQJ4d"
+  },
+  {
+    "lat": 54.1944,
+    "lon": 16.1722,
+    "name": "Krzysztof Dudziak",
+    "city": "Koszalin",
+    "wojewodztwo": "zachodniopomorskie",
+    "description": "",
+    "email": "krzysiek.dudziak07@gmail.com",
+    "facebook": "https://www.facebook.com/krzysiek.dudziak.9"
+  },
+  {
+    "lat": 51.2465,
+    "lon": 22.5684,
+    "name": "Kazimierz Próchniak",
+    "city": "Lublin",
+    "wojewodztwo": "lubelskie",
+    "description": "",
+    "email": "itakwlasnie914@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100016658072510"
+  },
+  {
+    "lat": 50.3249,
+    "lon": 18.7857,
+    "name": "Mateusz Pochopień",
+    "city": "Zabrze",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "mateusz.pochopien@mrm.miastozabrze.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100070325494154"
+  },
+  {
+    "lat": 50.0647,
+    "lon": 19.9450,
+    "name": "Amelia Zienkiewicz",
+    "city": "Kraków",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "melazetka@gmail.com",
+    "facebook": "https://www.facebook.com/share/tRmkkdSLQjZgm4PU/"
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Gabriela Wilk",
+    "city": "Kraków",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "geowilk07@gmail.com",
+    "facebook": "https://www.facebook.com/gabi.wilkk"
+  },
+  {
+    "lat": 50.5791982,
+    "lon": 16.5014757,
+    "name": "Olivia Kucharska",
+    "city": "Nowa Ruda",
+    "wojewodztwo": "dolnośląskie",
+    "description": "",
+    "email": "kucharska.livia@gmail.com",
+    "facebook": "https://www.facebook.com/olivia.kucharska.92"
+  },
+  {
+    "lat": 52.4006632,
+    "lon": 16.9197326,
+    "name": "Bartosz Mizgalski",
+    "city": "Poznań",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "Mizgalskibartosz@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100029580737650"
+  },
+  {
+    "lat": 53.0102721,
+    "lon": 18.6048094,
+    "name": "Julia Niesyn",
+    "city": "Toruń",
+    "wojewodztwo": "kujawsko-pomorskie",
+    "description": "",
+    "email": "julianiesyn.jn@gmail.com",
+    "facebook": "https://www.facebook.com/jula.niesyn"
+  },
+  {
+    "lat": 52.6603872,
+    "lon": 19.071948,
+    "name": "Adrianna Dominiak",
+    "city": "Włocławek",
+    "wojewodztwo": "kujawsko-pomorskie",
+    "description": "",
+    "email": "adrianna.dominiak1@o2.pl",
+    "facebook": "https://www.facebook.com/adi.domi.161"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Jan Szczepaniuk",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "janszczepaniuk@op.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100025107163255&sk=photos"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Weronika Drab",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "wdrab@poczta.fm",
+    "facebook": ""
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Aleksander Zybrant",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "olekzybrant7@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100073103517717"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Tomasz Kumor",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "tomaszkumor09@gmail.com",
+    "facebook": "https://www.facebook.com/tomek.kumor.96"
+  },
+  {
+    "lat": 54.5505164,
+    "lon": 16.8021853,
+    "name": "Oliwier Chudzik",
+    "city": "Modła",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "oliwier.chudzik@mswd.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100013836486510"
+  },
+  {
+    "lat": 52.6603872,
+    "lon": 19.071948,
+    "name": "Julia Kwaśniewska",
+    "city": "Włocławek",
+    "wojewodztwo": "kujawsko-pomorskie",
+    "description": "",
+    "email": "kwasniewskajulia800@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 50.8540285,
+    "lon": 20.6099157,
+    "name": "Łukasz Pysiak",
+    "city": "Kielce",
+    "wojewodztwo": "świętokrzyskie",
+    "description": "",
+    "email": "lukasz.pysiak@protonmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 49.8247364,
+    "lon": 20.3790634,
+    "name": "Patryk Kmiecik",
+    "city": "Kierlikówka",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "kmiecik.patryk13@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=61558835847068"
+  },
+  {
+    "lat": 50.3868379,
+    "lon": 16.6314746,
+    "name": "Jonasz Bulaczek",
+    "city": "Krosnowice",
+    "wojewodztwo": "dolnośląskie",
+    "description": "",
+    "email": "2005jonasz@gmail.com",
+    "facebook": "https://www.facebook.com/jonasz.clashofclansjonus"
+  },
+  {
+    "lat": 52.1161661,
+    "lon": 21.293459,
+    "name": "Krystian Kiełtyka",
+    "city": "Otwock",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "kieltykakrystian16@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 53.132398,
+    "lon": 23.1591679,
+    "name": "Kacper Lenard",
+    "city": "Białystok",
+    "wojewodztwo": "podlaskie",
+    "description": "",
+    "email": "kacperlenard69@gmail.com",
+    "facebook": "https://www.facebook.com/kacper.lenard.5"
+  },
+  {
+    "lat": 53.4301818,
+    "lon": 14.5509623,
+    "name": "Maria Woźniakowska",
+    "city": "Szczecin",
+    "wojewodztwo": "zachodniopomorskie",
+    "description": "",
+    "email": "mariawozniakowska06@gmail.com",
+    "facebook": "https://www.facebook.com/share/jdavFUJrL9KJFnJv/?mibextid=LQQJ4d"
+  },
+  {
+    "lat": 54.19092,
+    "lon": 16.17707,
+    "name": "Krzysztof Dudziak",
+    "city": "Koszalin",
+    "wojewodztwo": "zachodniopomorskie",
+    "description": "",
+    "email": "krzysiek.dudziak07@gmail.com",
+    "facebook": "https://www.facebook.com/krzysiek.dudziak.9"
+  },
+  {
+    "lat": 51.2181945,
+    "lon": 22.5546776,
+    "name": "Kazimierz Próchniak",
+    "city": "Lublin",
+    "wojewodztwo": "lubelskie",
+    "description": "",
+    "email": "itakwlasnie914@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100016658072510"
+  },
+  {
+    "lat": 50.3086154,
+    "lon": 18.7863749,
+    "name": "Mateusz Pochopień",
+    "city": "Zabrze",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "mateusz.pochopien@mrm.miastozabrze.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100070325494154"
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Amelia Zienkiewicz",
+    "city": "Kraków",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "melazetka@gmail.com",
+    "facebook": "https://www.facebook.com/share/tRmkkdSLQjZgm4PU/"
+  },
+  {
+    "lat": 50.0047374,
+    "lon": 19.3744959,
+    "name": "Hubert Przytuła",
+    "city": "Przeciszów",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "przytula.kontakt@gmail.com",
+    "facebook": "https://www.facebook.com/przytulahubert"
+  },
+  {
+    "lat": 54.1988997,
+    "lon": 19.4410857,
+    "name": "Szymon Stępkowski",
+    "city": "Elbląg",
+    "wojewodztwo": "warmińsko-mazurskie",
+    "description": "",
+    "email": "szymonxq12@gmail.com",
+    "facebook": "https://www.facebook.com/szymon.stepkowski.988"
+  },
+  {
+    "lat": 52.0784962,
+    "lon": 21.0635582,
+    "name": "Robert Szkop",
+    "city": "Chylice",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "robert.szkop05@gmail.com",
+    "facebook": "https://www.facebook.com/robert.szkop.9"
+  },
+  {
+    "lat": 52.1066223,
+    "lon": 20.6313441,
+    "name": "Jan Bęczkowski",
+    "city": "Grodzisk Mazowiecki",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "jan.beczkowski@slo5.edu.pl",
+    "facebook": "https://www.facebook.com/jan.beczkowski.10?locale=pl_PL"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Robert Sokołowski",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "Robert.sokolowski@icloud.com",
+    "facebook": "https://www.facebook.com/sokol.rs.9"
+  },
+  {
+    "lat": 52.0947222,
+    "lon": 20.8075,
+    "name": "Anna Lewandowska",
+    "city": "Nadarzyn",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "ania.lewa13@gmail.com",
+    "facebook": "https://www.facebook.com/lvndvsk"
+  },
+  {
+    "lat": 50.3086154,
+    "lon": 18.7863749,
+    "name": "Michał Ogaza",
+    "city": "Zabrze",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "michal.adamogaza@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100031996295871"
+  },
+  {
+    "lat": 53.4301818,
+    "lon": 14.5509623,
+    "name": "Martyna Kawiak",
+    "city": "Szczecin",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "martynka.kawiak@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100054683383379"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Antoni Baczyński",
+    "city": "Warszawa",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "antekbaczynski@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 53.132398,
+    "lon": 23.1591679,
+    "name": "Oliwia Szklanko",
+    "city": "Białystok",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "oliwka.szklanko@tlen.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100017694883393"
+  },
+  {
+    "lat": 54.3482907,
+    "lon": 18.6540233,
+    "name": "Mateusz Pisański",
+    "city": "Gdańsk",
+    "wojewodztwo": "podlaskie",
+    "description": "",
+    "email": "matpisak@gmail.com",
+    "facebook": "https://www.facebook.com/PisanskiMateusz"
+  },
+  {
+    "lat": 49.7469627,
+    "lon": 21.493576,
+    "name": "Tomasz Wnęk",
+    "city": "Jasło",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "tomaszwnek282@gmail.com",
+    "facebook": "https://www.facebook.com/tomek.wnek.106/"
+  },
+  {
+    "lat": 53.1297127,
+    "lon": 18.0294488,
+    "name": "Mikołaj Hetzig",
+    "city": "Bydgoszcz",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "mikolajhetzig@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100006494922121"
+  },
+  {
+    "lat": 51.412854,
+    "lon": 19.6886837,
+    "name": "Patryk Kuśmierski",
+    "city": "Piotrków Trybunalski",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "kusmierskipati@gmail.com",
+    "facebook": "https://m.facebook.com/patryk.kusmierski.902/"
+  },
+  {
+    "lat": 52.1066223,
+    "lon": 20.6313441,
+    "name": "Wiktoria Kieszkowska",
+    "city": "Grodzisk Mazowiecki",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "wiktoria.n.kieszkowska@gmail.com",
+    "facebook": "https://www.facebook.com/wiktoria.kieszkowska.75"
+  },
+  {
+    "lat": 51.6495023,
+    "lon": 17.8167085,
+    "name": "Mateusz Cieszyński",
+    "city": "Ostrów Wielkopolski",
+    "wojewodztwo": "podkarpackie",
+    "description": "",
+    "email": "matisky123@wp.pl",
+    "facebook": "https://www.facebook.com/mateusz.cieszynski.395"
+  },
+  {
+    "lat": 53.0102721,
+    "lon": 18.6048094,
+    "name": "Oliwia Monika Folborska",
+    "city": "Toruń",
+    "wojewodztwo": "dolnośląskie",
+    "description": "",
+    "email": "ofolborska3@gmail.com",
+    "facebook": "https://www.facebook.com/oliwia.folborska/?locale=pl_PL"
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Franciszek Baran",
+    "city": "Kraków",
+    "wojewodztwo": "podkarpackie",
+    "description": "",
+    "email": "baranfranek9@gmail.com",
+    "facebook": "https://www.facebook.com/franek.baran.7"
+  },
+  {
+    "lat": 50.957093,
+    "lon": 17.2902698,
+    "name": "Bartłomiej Ptak",
+    "city": "Oława",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "bartekptak56@gmail.com",
+    "facebook": "https://www.facebook.com/bartek.ptak.733/"
+  },
+  {
+    "lat": 50.0123784,
+    "lon": 20.9880739,
+    "name": "Tomasz Kowalski",
+    "city": "Tarnów",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "tomaszkowalskimrm@gmail.com",
+    "facebook": "https://www.facebook.com/people/Tomasz-Kowalski/100006011116148/"
+  },
+{
+    "lat": 50.0047374,
+    "lon": 19.3744959,
+    "name": "Hubert Przytuła",
+    "city": "Przeciszów",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "przytula.kontakt@gmail.com",
+    "facebook": "https://www.facebook.com/przytulahubert"
+  },
+  {
+    "lat": 54.1988997,
+    "lon": 19.4410857,
+    "name": "Szymon Stępkowski",
+    "city": "Elbląg",
+    "wojewodztwo": "warmińsko-mazurskie",
+    "description": "",
+    "email": "szymonxq12@gmail.com",
+    "facebook": "https://www.facebook.com/szymon.stepkowski.988"
+  },
+  {
+    "lat": 52.0784962,
+    "lon": 21.0635582,
+    "name": "Robert Szkop",
+    "city": "Chylice",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "robert.szkop05@gmail.com",
+    "facebook": "https://www.facebook.com/robert.szkop.9"
+  },
+  {
+    "lat": 52.1066223,
+    "lon": 20.6313441,
+    "name": "Jan Bęczkowski",
+    "city": "Grodzisk Mazowiecki",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "jan.beczkowski@slo5.edu.pl",
+    "facebook": "https://www.facebook.com/jan.beczkowski.10?locale=pl_PL"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Robert Sokołowski",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "Robert.sokolowski@icloud.com",
+    "facebook": "https://www.facebook.com/sokol.rs.9"
+  },
+  {
+    "lat": 52.0947222,
+    "lon": 20.8075,
+    "name": "Anna Lewandowska",
+    "city": "Nadarzyn",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "ania.lewa13@gmail.com",
+    "facebook": "https://www.facebook.com/lvndvsk"
+  },
+  {
+    "lat": 50.3086154,
+    "lon": 18.7863749,
+    "name": "Michał Ogaza",
+    "city": "Zabrze",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "michal.adamogaza@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100031996295871"
+  },
+  {
+    "lat": 53.4301818,
+    "lon": 14.5509623,
+    "name": "Martyna Kawiak",
+    "city": "Szczecin",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "martynka.kawiak@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100054683383379"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Antoni Baczyński",
+    "city": "Warszawa",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "antekbaczynski@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 53.1275051,
+    "lon": 23.1470509,
+    "name": "Oliwia Szklanko",
+    "city": "Białystok",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "oliwka.szklanko@tlen.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100017694883393"
+  },
+  {
+    "lat": 54.4288032,
+    "lon": 18.798327,
+    "name": "Mateusz Pisański",
+    "city": "Gdańsk",
+    "wojewodztwo": "podlaskie",
+    "description": "",
+    "email": "matpisak@gmail.com",
+    "facebook": "https://www.facebook.com/PisanskiMateusz"
+  },
+  {
+    "lat": 49.7469627,
+    "lon": 21.493576,
+    "name": "Tomasz Wnęk",
+    "city": "Jasło",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "tomaszwnek282@gmail.com",
+    "facebook": "https://www.facebook.com/tomek.wnek.106/"
+  },
+  {
+    "lat": 53.1297127,
+    "lon": 18.0294488,
+    "name": "Mikołaj Hetzig",
+    "city": "Bydgoszcz",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "mikolajhetzig@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100006494922121"
+  },
+  {
+    "lat": 51.4082625,
+    "lon": 19.696167,
+    "name": "Patryk Kuśmierski",
+    "city": "Piotrków Trybunalski",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "kusmierskipati@gmail.com",
+    "facebook": "https://m.facebook.com/patryk.kusmierski.902/"
+  },
+  {
+    "lat": 52.1066223,
+    "lon": 20.6313441,
+    "name": "Wiktoria Kieszkowska",
+    "city": "Grodzisk Mazowiecki",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "wiktoria.n.kieszkowska@gmail.com",
+    "facebook": "https://www.facebook.com/wiktoria.kieszkowska.75"
+  },
+  {
+    "lat": 51.6495023,
+    "lon": 17.8167085,
+    "name": "Mateusz Cieszyński",
+    "city": "Ostrów Wielkopolski",
+    "wojewodztwo": "podkarpackie",
+    "description": "",
+    "email": "matisky123@wp.pl",
+    "facebook": "https://www.facebook.com/mateusz.cieszynski.395"
+  },
+  {
+    "lat": 53.0145361,
+    "lon": 18.5965831,
+    "name": "Oliwia Monika Folborska",
+    "city": "Toruń",
+    "wojewodztwo": "dolnośląskie",
+    "description": "",
+    "email": "ofolborska3@gmail.com",
+    "facebook": "https://www.facebook.com/oliwia.folborska/?locale=pl_PL"
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Franciszek Baran",
+    "city": "Kraków",
+    "wojewodztwo": "podkarpackie",
+    "description": "",
+    "email": "baranfranek9@gmail.com",
+    "facebook": "https://www.facebook.com/franek.baran.7"
+  },
+  {
+    "lat": 50.9431901,
+    "lon": 17.2957066,
+    "name": "Bartłomiej Ptak",
+    "city": "Oława",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "bartekptak56@gmail.com",
+    "facebook": "https://www.facebook.com/bartek.ptak.733/"
+  },
+  {
+    "lat": 50.0123784,
+    "lon": 20.9880739,
+    "name": "Tomasz Kowalski",
+    "city": "Tarnów",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "tomaszkowalskimrm@gmail.com",
+    "facebook": "https://www.facebook.com/people/Tomasz-Kowalski/100006011116148/"
+  },
+  {
+    "lat": 53.1341915,
+    "lon": 20.362883,
+    "name": "Krystian Bulanda",
+    "city": "Mława",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "krystian.bulanda00@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 53.1297127,
+    "lon": 18.0294488,
+    "name": "Wojciech Podolski",
+    "city": "Bydgoszcz",
+    "wojewodztwo": "podkarpackie",
+    "description": "",
+    "email": "w.podolski5@wp.pl",
+    "facebook": "https://www.facebook.com/Wpodolski75"
+  },
+  {
+    "lat": 49.4442097,
+    "lon": 19.9425781,
+    "name": "Weronika Duda",
+    "city": "Rogoźnik",
+    "wojewodztwo": "dolnośląskie",
+    "description": "",
+    "email": "weroduda@2.pl",
+    "facebook": ""
+  },
+  {
+    "lat": 50.5201929,
+    "lon": 20.5256241,
+    "name": "Magdalena Burek",
+    "city": "Pińczów",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "magdalena.burek@mlodalewica.pl",
+    "facebook": "https://www.facebook.com/burek.magdalena/"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Oliwia Liczewska",
+    "city": "Warszawa",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "oliwia.liczewska@gmail.com",
+    "facebook": "https://www.facebook.com/oliwia.liczewska.9"
+  },
+  {
+    "lat": 51.1224089,
+    "lon": 15.9194476,
+    "name": "Marcel Sajewicz",
+    "city": "Złotoryja",
+    "wojewodztwo": "zachodniopomorskie",
+    "description": "",
+    "email": "marcel.sajewicz@mlodalewica.pl",
+    "facebook": "https://www.facebook.com/share/RY1neq8ydBcUbzsx/"
+  },
+  {
+    "lat": 50.438651,
+    "lon": 16.6551878,
+    "name": "Wojciech Piszczek",
+    "city": "Kłodzko",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "woj.pisz.srm@gmail.com",
+    "facebook": "https://www.facebook.com/wojciech.piszczek.56"
+  },
+  {
+    "lat": 51.250559,
+    "lon": 22.5701022,
+    "name": "Maja Kędzior",
+    "city": "Lublin",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "kedzior.majka@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 52.0222764,
+    "lon": 20.055363,
+    "name": "Łukasz Czajkowski",
+    "city": "Bełchów",
+    "wojewodztwo": "zachodniopomorskie",
+    "description": "",
+    "email": "lukaszczajkowski123@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100049887962850"
+  },
+  {
+    "lat": 50.1573795,
+    "lon": 22.0219164,
+    "name": "Aleksandra Czarnota",
+    "city": "Wysoka Głogowska",
+    "wojewodztwo": "podkarpackie",
+    "description": "",
+    "email": "czarnotaola38@gmail.com",
+    "facebook": "https://www.facebook.com/ola.czarnota.1"
+  },
+  {
+    "lat": 52.8529055,
+    "lon": 19.6675433,
+    "name": "Olaf Wiśniewski",
+    "city": "Sierpc",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "owisniewski2005@gmail.com",
+    "facebook": "https://www.facebook.com/olaf.wisniewski.3994"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Sasza Witek",
+    "city": "Warszawa",
+    "wojewodztwo": "warmińsko-mazurskie",
+    "description": "",
+    "email": "saszawitek21@gmail.com",
+    "facebook": "https://www.facebook.com/share/NX5WhEtZ4kyCJNMZ/"
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Filip Antonkiewicz",
+    "city": "Kraków",
+    "wojewodztwo": "dolnośląskie",
+    "description": "",
+    "email": "filipantonkiewicz070@gmail.com",
+    "facebook": "https://www.facebook.com/filip.antonkiewicz"
+  },
+  {
+    "lat": 52.6787967,
+    "lon": 22.4991103,
+    "name": "Weronika Bogucka",
+    "city": "Ciechanowiec",
+    "wojewodztwo": "podkarpackie",
+    "description": "",
+    "email": "wera.bogucka1@gmail.com",
+    "facebook": "https://www.facebook.com/share/oBUyHEzeDtnH6W1w/?mibextid=LQQJ4d"
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Piotr Nawrocki",
+    "city": "Kraków",
+    "wojewodztwo": "dolnośląskie",
+    "description": "",
+    "email": "piotr.nawrocki.adam@gmail.com",
+    "facebook": "https://www.facebook.com/piotr.nawrocki.10690"
+  },
+  {
+    "lat": 50.0842685,
+    "lon": 19.1252964,
+    "name": "Patrycja Skrypko",
+    "city": "Bieruń",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "pskrypko@mickiewicz3.onmicrosoft.com",
+    "facebook": "https://www.facebook.com/patrycja.skrypko"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Sebastian Skoczek",
+    "city": "Warszawa",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "Sebastian_skoczek@interia.pl",
+    "facebook": "https://www.facebook.com/sebastianskoczekpl/"
+  },
+  {
+    "lat": 54.03113,
+    "lon": 21.46935,
+    "name": "Julia Margas",
+    "city": "Owczarnia",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "julia.margass@gmail.com",
+    "facebook": "https://www.facebook.com/juliamrgs/"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Wiktor Warmiński",
+    "city": "Warszawa",
+    "wojewodztwo": "opolskie",
+    "description": "",
+    "email": "wiktorwarminski@gmail.com",
+    "facebook": "https://www.facebook.com/edmund.kot.kici"
+  },
+  {
+    "lat": 54.5164982,
+    "lon": 18.5402738,
+    "name": "Krzysztof Kosek",
+    "city": "Gdynia",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "Krzysztofkosek2102@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=61561802139246"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Krzysztof Fandrich",
+    "city": "Warszawa",
+    "wojewodztwo": "dolnośląskie",
+    "description": "",
+    "email": "krisek51@gmail.com",
+    "facebook": "https://www.facebook.com/Kris.Krisowskyy"
+  },
+  {
+    "lat": 53.1275051,
+    "lon": 23.1470509,
+    "name": "Stanisław Hapunik",
+    "city": "Białystok",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "stanislawh@protonmail.com",
+    "facebook": "https://www.facebook.com/stanislawhapunik"
+  },
+  {
+    "lat": 50.3086154,
+    "lon": 18.7863749,
+    "name": "Kamil Pietrzak",
+    "city": "Zabrze",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "kp232812@gmail.com",
+    "facebook": "https://www.facebook.com/deron.nievznanyvtyp"
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Adrian Orzechowski",
+    "city": "Kraków",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "Adrian.piotr.orzechowski@wp.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100089692134910"
+  },
+  {
+    "lat": 52.4082663,
+    "lon": 16.9335199,
+    "name": "Bartosz Wojciechowski",
+    "city": "Poznań",
+    "wojewodztwo": "dolnośląskie",
+    "description": "",
+    "email": "bartoszwojciechowski.bw@gmail.com",
+    "facebook": "https://www.facebook.com/BartoszWojciechowski.priv/"
+  },
+  {
+    "lat": 52.4082663,
+    "lon": 16.9335199,
+    "name": "Malwina Woźniak",
+    "city": "Poznań",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "wozniakmalwina1@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100017857082424"
+  },
+  {
+    "lat": 50.013319,
+    "lon": 22.0161677,
+    "name": "Mateusz Kulig",
+    "city": "Rzeszów",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "mk.kulig@student.uw.edu.pl",
+    "facebook": "https://www.facebook.com/mateusz.rzadzi"
+  },
+  {
+    "lat": 51.1263106,
+    "lon": 16.9781963,
+    "name": "Wiktoria Nizioł",
+    "city": "Wrocław",
+    "wojewodztwo": "podlaskie",
+    "description": "",
+    "email": "wiktoria.niziol.mar@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Alicja Mazurkiewicz",
+    "city": "Kraków",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "alicjamaz@icloud.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100026142232866"
+  },
+  {
+    "lat": 53.8206816,
+    "lon": 20.5129774,
+    "name": "Konrad Zacharski",
+    "city": "Kieźliny",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "konradzacharski1@gmail.com",
+    "facebook": "https://www.facebook.com/konrad.zacharski.5"
+  },
+  {
+    "lat": 53.8688,
+    "lon": 20.95518,
+    "name": "Oliwier Staniszewski",
+    "city": "Biskupiec (powiat olsztyński)",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "oliwierstaniszewski@icloud.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100008385012190"
+  },
+  {
+    "lat": 50.7487107,
+    "lon": 17.616648,
+    "name": "Kamila Dąbrowska",
+    "city": "Lewin Brzeski",
+    "wojewodztwo": "świętokrzyskie",
+    "description": "",
+    "email": "dabrowska.kamila.lewinbrzeski@gmail.com",
+    "facebook": "https://www.facebook.com/kamila.dabrowska.10690"
+  },
+  {
+    "lat": 52.171959,
+    "lon": 20.8029827,
+    "name": "Natalia Grabowska",
+    "city": "Pruszków",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "nataliagrabowska523@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 49.9519085,
+    "lon": 18.6023614,
+    "name": "Patrycja Zając",
+    "city": "Jastrzębie-Zdrój",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "Pati.zajac2004@onet.pl",
+    "facebook": "https://www.facebook.com/patrycja.zajac.336"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Maksymilian Łopatyński de Slepowron",
+    "city": "Warszawa",
+    "wojewodztwo": "warmińsko-mazurskie",
+    "description": "",
+    "email": "makslopatynski@gmail.com",
+    "facebook": "https://www.facebook.com/maksymilian.lopatynski"
+  },
+  {
+    "lat": 53.4301818,
+    "lon": 14.5509623,
+    "name": "Miłosz Łazowski",
+    "city": "Szczecin",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "lazowski2017@wp.pl",
+    "facebook": "https://www.facebook.com/lazowskimilosz"
+  },
+  {
+    "lat": 49.7845132,
+    "lon": 22.7698454,
+    "name": "Jakub Gdula",
+    "city": "Przemyśl",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "jakub.gdula@pacz.to",
+    "facebook": "https://www.facebook.com/profile.php?id=100081254140885"
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Bruno Olejnik",
+    "city": "Kraków",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "brunoolejnikkontakt@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100093590722213"
+  },
+  {
+    "lat": 53.7028533,
+    "lon": 19.9623028,
+    "name": "Jakub Kropidłowski",
+    "city": "Ostróda",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "jakubkropidlowski07@gmail.com",
+    "facebook": "https://www.facebook.com/not.yumzi"
+  },
+  {
+    "lat": 51.0930764,
+    "lon": 17.191386,
+    "name": "Maksymilian Kręgiel",
+    "city": "Dobrzykowice",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "Kregielmaksymilian@gmail.com",
+    "facebook": "https://www.facebook.com/max.kregiel.9"
+  },
+  {
+    "lat": 49.6950395,
+    "lon": 22.0196537,
+    "name": "Rafał Stańko",
+    "city": "Brzozów",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "s.rafal9@interia.pl",
+    "facebook": ""
+  },
+  {
+    "lat": 51.1263106,
+    "lon": 16.9781963,
+    "name": "Maciej Krzysztof",
+    "city": "Wrocław",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "Maciej0krzysztof@gmail.com",
+    "facebook": "https://www.facebook.com/maacciieekk"
+  },
+  {
+    "lat": 50.1146386,
+    "lon": 19.7993814,
+    "name": "Jędrzej Ostrożański",
+    "city": "Zabierzów",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "ostrozanski.jedrzej@tuta.com",
+    "facebook": "https://www.facebook.com/jedrzej.ostrozanski/"
+  },
+  {
+    "lat": 54.6026348,
+    "lon": 18.247934,
+    "name": "Olivier Kopciewicz",
+    "city": "Wejherowo",
+    "wojewodztwo": "zachodniopomorskie",
+    "description": "",
+    "email": "olivierkop.os@gmail.com",
+    "facebook": "https://www.facebook.com/olivier.kopciewicz"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Eryk Leszczyński",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "eryklesz23@gmail.com",
+    "facebook": "https://www.facebook.com/share/DNaHNJNewNKdpoPq/"
+  },
+  {
+    "lat": 50.3170828,
+    "lon": 17.3833809,
+    "name": "Maciej Pawelec",
+    "city": "Głuchołazy",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "pawelecm@onet.eu",
+    "facebook": "https://www.facebook.com/maciek.pawlec"
+  },
+  {
+    "lat": 52.4082663,
+    "lon": 16.9335199,
+    "name": "Sergiusz Tomaszewski",
+    "city": "Poznań",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "sergiejko09@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100079608684612"
+  },
+  {
+    "lat": 51.1263106,
+    "lon": 16.9781963,
+    "name": "Patryk Maziarz",
+    "city": "Wrocław",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "p.maziarz.mrmw@gmail.com",
+    "facebook": "https://www.facebook.com/patryk.maziarz.549/"
+  },
+  {
+    "lat": 54.1210215,
+    "lon": 17.9781656,
+    "name": "Julia Dmuchowska",
+    "city": "Kościerzyna",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "juliadmuchowskaprymuss@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=61556413463713"
+  },
+  {
+    "lat": 52.4773387,
+    "lon": 17.2870352,
+    "name": "Bartosz Gierzycki",
+    "city": "Pobiedziska",
+    "wojewodztwo": "kujawsko-pomorskie",
+    "description": "",
+    "email": "bartosz.gierzycki.oficjalnie@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100016482856914"
+  },
+  {
+    "lat": 52.3468689,
+    "lon": 21.2420179,
+    "name": "Antoni Roszkowski",
+    "city": "Wolomin",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "roszkowskiantonii@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=61557009395411"
+  },
+  {
+    "lat": 51.3363841,
+    "lon": 16.6486903,
+    "name": "Paweł Łubkowski",
+    "city": "Wołów",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "pawelowski1234@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100010969999502"
+  },
+  {
+    "lat": 52.9357323,
+    "lon": 20.497648,
+    "name": "Paulina Kwasiborska",
+    "city": "Pniewo-Czeruchy",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "Kwasiborskapaulina3@gmail.com",
+    "facebook": "https://www.facebook.com/paulina.kwasiborsk.9"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Jan Słupczyński",
+    "city": "Warszawa",
+    "wojewodztwo": "lubelskie",
+    "description": "",
+    "email": "jasko.slupczynski@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100059221340564"
+  },
+  {
+    "lat": 50.1307328,
+    "lon": 19.8628435,
+    "name": "Mikołaj Sołtysik",
+    "city": "Modlnica",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "mikosoltysik@gmail.com",
+    "facebook": "https://www.facebook.com/miki.soltysik"
+  },
+  {
+    "lat": 53.1275051,
+    "lon": 23.1470509,
+    "name": "Alex Indries",
+    "city": "Białystok",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "indriesalex9@gmail.com",
+    "facebook": "https://www.facebook.com/share/RGpTNWhDd2ybj5Rw/?mibextid=LQQJ4d"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Inga Błażejak",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "inga.blazejak@gmail.com",
+    "facebook": "https://www.facebook.com/inga.blazejak"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Zuzanna Różyc",
+    "city": "Warszawa",
+    "wojewodztwo": "podkarpackie",
+    "description": "",
+    "email": "zuza.rozyc@icloud.com",
+    "facebook": "https://www.facebook.com/zuza.rozyc.1/"
+  },
+  {
+    "lat": 52.6455252,
+    "lon": 16.8099756,
+    "name": "Małgorzata Witek",
+    "city": "Oborniki",
+    "wojewodztwo": "lubelskie",
+    "description": "",
+    "email": "Malgorzata.witekk@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 49.8006421,
+    "lon": 18.8694816,
+    "name": "Julia Piaseczna",
+    "city": "Grodziec",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "juliapiaseczna24@wp.pl",
+    "facebook": "https://www.facebook.com/julia.piaseczna.94/"
+  },
+  {
+    "lat": 52.2559021,
+    "lon": 18.2678662,
+    "name": "Jakub Maciejewski",
+    "city": "Konin",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "jakub.maciejewski.137@gmail.com",
+    "facebook": "https://www.facebook.com/kuba.maciejewski.1610"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Mateusz Tkaczyński",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "mateusz.tkaczynski@onet.pl",
+    "facebook": "https://www.facebook.com/mateusz.tkaczynski.7"
+  },
+  {
+    "lat": 53.7028533,
+    "lon": 19.9623028,
+    "name": "Beniamin Krawczyk",
+    "city": "Ostróda",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "b.krawczyk@simrzeczjasna.pl",
+    "facebook": "https://www.facebook.com/beniamin.krawczyk.9/"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Mikołaj Kasprzak",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "mikolaj.kasprzak@outlook.com",
+    "facebook": "https://www.facebook.com/mikolajk26/"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Adrian Jastrzębski",
+    "city": "Warszawa",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "adrianjastrzebski0040@gmail.com",
+    "facebook": "https://www.facebook.com/share/z2T9mEHYrUuYxVH9/"
+  },
+  {
+    "lat": 49.8811008,
+    "lon": 21.2079237,
+    "name": "Aleksandra Stojak",
+    "city": "Tarnów/Kowalowa",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "a.stojak04@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Melania Stanisz",
+    "city": "Kraków",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "mela.stanisz@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100071336165108"
+  },
+  {
+    "lat": 49.4892092,
+    "lon": 20.0263411,
+    "name": "Jakub Hosaniak",
+    "city": "Nowy Targ",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "jakubhosaniak@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100076400190088"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Krzysztof Malinowski",
+    "city": "Warszawa",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "kmmalinowski@icloud.com",
+    "facebook": "facebook.com/krzysztofmalinowsk"
+  },
+  {
+    "lat": 54.19092,
+    "lon": 16.17707,
+    "name": "Natan Hałaburda Pawłowski",
+    "city": "Koszalin",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "halaburdapawlowskinatan@gmail.com",
+    "facebook": "https://www.facebook.com/natan.halaburda.pawlowski"
+  },
+  {
+    "lat": 52.5450077,
+    "lon": 20.740474,
+    "name": "Krystian Bylak",
+    "city": "Dębinki",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "Bylak29@gmail.com",
+    "facebook": "https://www.facebook.com/krystianexe"
+  },
+  {
+    "lat": 50.5201929,
+    "lon": 20.5256241,
+    "name": "Maciej Ciba",
+    "city": "Pińczów",
+    "wojewodztwo": "zachodniopomorskie",
+    "description": "",
+    "email": "maaciejka7@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 53.1275051,
+    "lon": 23.1470509,
+    "name": "Oliwia Walendzik",
+    "city": "Białystok",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "Oliwia.walendzik2@wp.pl",
+    "facebook": "https://www.facebook.com/oliwia.walendzik"
+  },
+  {
+    "lat": 51.6246108,
+    "lon": 17.8983408,
+    "name": "Krzysztof Grabowski",
+    "city": "Sadowie",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "krzysztofgrabowski0711@gmail.com",
+    "facebook": "https://www.facebook.com/krzychu.ja.3"
+  },
+  {
+    "lat": 51.6246108,
+    "lon": 17.8983408,
+    "name": "Krzysztof Grabowski",
+    "city": "Sadowie",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "krzysztofgrabowski0711@gmail.com",
+    "facebook": "https://www.facebook.com/krzychu.ja.3"
+  },
+  {
+    "lat": 50.9502091,
+    "lon": 21.4115092,
+    "name": "Kacper Masternak",
+    "city": "Ostrowiec Świętokrzyski",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "kmasternak2109@gmail.com",
+    "facebook": "https://www.facebook.com/share/NGz4wHFtA4Eiv2KL/"
+  },
+  {
+    "lat": 52.7100316,
+    "lon": 16.3742572,
+    "name": "Michał Przydróżny",
+    "city": "Wronki",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "przydrozny.michal0@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100006038015865"
+  },
+  {
+    "lat": 54.4288032,
+    "lon": 18.798327,
+    "name": "Anna Wardak",
+    "city": "Gdańsk",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "anna.wardak@mlodalewica.pl",
+    "facebook": "facebook.com/annaxwardak"
+  },
+  {
+    "lat": 52.13433,
+    "lon": 18.23277,
+    "name": "Kacper Roszak",
+    "city": "Lisiec Mały",
+    "wojewodztwo": "kujawsko-pomorskie",
+    "description": "",
+    "email": "kacper.roszak.kont@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100013113430677&locale=pl_PL"
+  },
+  {
+    "lat": 52.3557481,
+    "lon": 14.5662367,
+    "name": "Bartosz Surdyk",
+    "city": "Słubice",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "surdykbartek@gmail.com",
+    "facebook": "https://www.facebook.com/SurdykBartek"
+  },
+  {
+    "lat": 53.1275051,
+    "lon": 23.1470509,
+    "name": "Konrad Janowicz",
+    "city": "Białystok",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "konratjanowicz@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100018720993956"
+  },
+  {
+    "lat": 52.4082663,
+    "lon": 16.9335199,
+    "name": "Adam Łuczak",
+    "city": "Poznań",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "adam12luczak@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100037912115135"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Zofia Dorożalska",
+    "city": "Warszawa",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "zofia.dorozalska@start-ed.edu.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100009244416014"
+  },
+  {
+    "lat": 50.3090256,
+    "lon": 21.075161,
+    "name": "Oliwia Jastrząb",
+    "city": "Szczucin",
+    "wojewodztwo": "lubelskie",
+    "description": "",
+    "email": "Oliwiajastrzab30@gmail.com",
+    "facebook": "https://www.facebook.com/oliwia.jastrzab"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Mateusz Łojewski",
+    "city": "Warszawa",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "mateuszlojewski56@gmail.com",
+    "facebook": "https://www.facebook.com/mateusz.lojewski.7"
+  },
+  {
+    "lat": 53.1461083,
+    "lon": 14.8924485,
+    "name": "Natalia Kida",
+    "city": "Pyrzyce",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "nataliakida6@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100088946005245"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Blanka Winiarska",
+    "city": "Warszawa",
+    "wojewodztwo": "podkarpackie",
+    "description": "",
+    "email": "Blanka.v.winiarska@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100080618827438"
+  },
+  {
+    "lat": 49.449417,
+    "lon": 23.966684,
+    "name": "Oliwia Nawrot",
+    "city": "Piaseczna",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "nawrotoliwka@gmail.com",
+    "facebook": "https://www.facebook.com/Oliwka.Nawrot"
+  },
+  {
+    "lat": 54.2772777,
+    "lon": 18.2475909,
+    "name": "Filip Kreft",
+    "city": "Wyczechowo",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "filipkreft7@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100088231960663"
+  },
+  {
+    "lat": 52.4082663,
+    "lon": 16.9335199,
+    "name": "Maria Mędryk",
+    "city": "Poznań",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "marmed1@st.amu.edu.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100012133959362"
+  },
+  {
+    "lat": 53.2580224,
+    "lon": 19.4054337,
+    "name": "Zuzanna Maria Czupryńska",
+    "city": "Brodnica",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "zuziaczuprynska2007@outlook.com",
+    "facebook": ""
+  },
+  {
+    "lat": 51.5849678,
+    "lon": 21.549883,
+    "name": "Mateusz Mironiak",
+    "city": "Kozienice",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "mateusz.mironiak@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100013368188940"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Józef Pietrala",
+    "city": "Warszawa",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "josef.pietrala@gmail.com",
+    "facebook": "https://www.facebook.com/jozef.pietrala"
+  },
+  {
+    "lat": 49.8782566,
+    "lon": 18.950007,
+    "name": "Wiktor Pysz",
+    "city": "Ligota",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "wiktor.pysz@icloud.com",
+    "facebook": ""
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Aleksander Grasiak",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "Olek.grasiak@gmail.com",
+    "facebook": "https://www.facebook.com/olek.grasiak"
+  },
+  {
+    "lat": 54.5164982,
+    "lon": 18.5402738,
+    "name": "Paweł Timoszyk",
+    "city": "Gdynia",
+    "wojewodztwo": "świętokrzyskie",
+    "description": "",
+    "email": "pawel.timoszyk@protonmail.com",
+    "facebook": "https://www.facebook.com/paweltimoszyk22"
+  },
+  {
+    "lat": 51.4585242,
+    "lon": 22.6119973,
+    "name": "Paweł Dejko",
+    "city": "Lubartów",
+    "wojewodztwo": "zachodniopomorskie",
+    "description": "",
+    "email": "pdejko@wp.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100012201606887&locale=pl_PL"
+  },
+  {
+    "lat": 54.456815,
+    "lon": 18.5510951,
+    "name": "Huy Hoang Nguyen",
+    "city": "Małopolska",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "urwaifudoesntexist@gmail.com",
+    "facebook": "https://www.facebook.com/tomek.papryka.7/"
+  },
+  {
+    "lat": 50.006516,
+    "lon": 20.0687187,
+    "name": "Maria Zaborska",
+    "city": "Czarnochowice",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "marysiazaborska22@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100086514995601"
+  },
+  {
+    "lat": 52.0747377,
+    "lon": 21.0270885,
+    "name": "Szymon Sędzik",
+    "city": "Piaseczno",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "szymon.sedzik@poczta.onet.pl",
+    "facebook": "https://www.facebook.com/szymon.sedzik.92/"
+  },
+  {
+    "lat": 50.5837775,
+    "lon": 21.7117863,
+    "name": "Jan Kiełb",
+    "city": "Tarnobrzeg",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "jankielb03@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100082944585461"
+  },
+  {
+    "lat": 50.7212452,
+    "lon": 23.2595799,
+    "name": "Bartosz Rzemieniak",
+    "city": "Zamość",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "bartekrz.presonal@gmail.com",
+    "facebook": "https://www.facebook.com/bartek.rzemieniak.3"
+  },
+  {
+    "lat": 49.79248,
+    "lon": 18.94034,
+    "name": "Adam Nieborak",
+    "city": "Jaworze",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "adamarturnieborak@gmail.com",
+    "facebook": "https://www.facebook.com/czykson.czykowski.13"
+  },
+  {
+    "lat": 50.0469432,
+    "lon": 19.9971534,
+    "name": "Julia Kruk",
+    "city": "Kraków",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "krukj443@gmail.com",
+    "facebook": "https://www.facebook.com/julia.kruk.779"
+  },
+  {
+    "lat": 52.0431597,
+    "lon": 20.9739604,
+    "name": "Hanna Żochowska",
+    "city": "Gołków",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "hzochowska1@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100077501409778"
+  },
+  {
+    "lat": 51.1411586,
+    "lon": 21.098771,
+    "name": "Dawid Figiel",
+    "city": "Tychów Nowy",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "dawid143a@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 50.0842685,
+    "lon": 19.1252964,
+    "name": "Filip Klisz",
+    "city": "Bieruń",
+    "wojewodztwo": "lubelskie",
+    "description": "",
+    "email": "filip.klisz@gmail.com",
+    "facebook": "https://www.facebook.com/22filip/"
+  },
+  {
+    "lat": 52.0755923,
+    "lon": 21.2527078,
+    "name": "Dawid Skibniewski",
+    "city": "Miasto Otwock",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "dawid.skibniewski4@gmail.com",
+    "facebook": "https://www.facebook.com/dawid.skibniewski.927"
+  },
+  {
+    "lat": 50.1723786,
+    "lon": 18.8997652,
+    "name": "Maciej Geratowski",
+    "city": "Mikołowa",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "m.geratowski@wp.pl",
+    "facebook": "https://www.facebook.com/profile.php?id=100018201906603"
+  },
+  {
+    "lat": 52.6120328,
+    "lon": 16.5831241,
+    "name": "Mikołaj Perz",
+    "city": "Szamotuły",
+    "wojewodztwo": "zachodniopomorskie",
+    "description": "",
+    "email": "mikolaj.perz2@gmail.com",
+    "facebook": "https://www.facebook.com/mikolaj.perz/"
+  },
+  {
+    "lat": 54.4649331,
+    "lon": 17.028073,
+    "name": "Kamil Adrian Gardecki",
+    "city": "Słupsk",
+    "wojewodztwo": "dolnośląskie",
+    "description": "",
+    "email": "gardeckikamil2@gmail.com",
+    "facebook": "https://www.facebook.com/kamil.gardecki.5"
+  },
+  {
+    "lat": 54.5164982,
+    "lon": 18.5402738,
+    "name": "Olivier Zakrzewski",
+    "city": "Gdynia",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "olivski.1235@wp.pl",
+    "facebook": "https://www.facebook.com/olivier.zakrzewski.3"
+  },
+  {
+    "lat": 50.9502091,
+    "lon": 21.4115092,
+    "name": "Armando Maleszach",
+    "city": "Ostrowiec Świętokrzyski",
+    "wojewodztwo": "świętokrzyskie",
+    "description": "",
+    "email": "armandomalesza@wp.pl",
+    "facebook": "https://www.facebook.com/armando.malesza/"
+  },
+  {
+    "lat": 45.3461283,
+    "lon": 15.2892512,
+    "name": "Michał Tórz",
+    "city": "Dobra",
+    "wojewodztwo": "zachodniopomorskie",
+    "description": "",
+    "email": "misiektorz@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100016663215190"
+  },
+  {
+    "lat": 54.4649331,
+    "lon": 17.028073,
+    "name": "Lena Maria Czerwińska",
+    "city": "Słupsk",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "lenamariaczerwinska@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100014054462397"
+  },
+  {
+    "lat": 54.4288032,
+    "lon": 18.798327,
+    "name": "Cyprian Mrzygłód",
+    "city": "Gdańsk",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "cyprianmrzyglod@gmail.com",
+    "facebook": "https://www.facebook.com/cyprian.mrzyglod"
+  },
+  {
+    "lat": 50.0393388,
+    "lon": 19.725718,
+    "name": "Maciej Gruca",
+    "city": "Kaszów",
+    "wojewodztwo": "małopolskie",
+    "description": "",
+    "email": "maciekgruca2505@gmail.com",
+    "facebook": "https://www.facebook.com/maciek.gruca.77/"
+  },
+  {
+    "lat": 50.3086154,
+    "lon": 18.7863749,
+    "name": "Remigiusz Haber",
+    "city": "Zabrze",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "remishaber@gmail.com",
+    "facebook": "https://www.facebook.com/remik.haber"
+  },
+  {
+    "lat": 51.7687323,
+    "lon": 19.4569911,
+    "name": "Joachim Kawka",
+    "city": "Łódź",
+    "wojewodztwo": "łódzkie",
+    "description": "",
+    "email": "kawkaodkawki@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100072637127296"
+  },
+  {
+    "lat": 52.0555321,
+    "lon": 20.4446435,
+    "name": "Wiktor Kołakowski",
+    "city": "Żyrardów",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "wiktorkolakowski36@gmail.com",
+    "facebook": "https://www.facebook.com/share/DLHUiHxKUoU5tdkg/"
+  },
+  {
+    "lat": 54.5164982,
+    "lon": 18.5402738,
+    "name": "Milena Bartusch",
+    "city": "Gdynia",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "milenbart@gmail.com",
+    "facebook": "https://www.facebook.com/mima.bartu"
+  },
+  {
+    "lat": 52.1988856,
+    "lon": 20.4168294,
+    "name": "Szymon Gliński",
+    "city": "Teresin",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "szymon.glinski07@gmail.com",
+    "facebook": "https://www.facebook.com/szymon.glinski.8858"
+  },
+  {
+    "lat": 53.0102721,
+    "lon": 18.6048094,
+    "name": "Stanisław Kostulski",
+    "city": "Toruń",
+    "wojewodztwo": "kujawsko-pomorskie",
+    "description": "",
+    "email": "stanislaw.kostulski@mlodzirazem.org",
+    "facebook": "https://www.facebook.com/stanislaw.kostulski"
+  },
+  {
+    "lat": 52.1615938,
+    "lon": 22.2812533,
+    "name": "Bartosz Jakubik",
+    "city": "Siedlce",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "bartoszjakubik4@gmail.com",
+    "facebook": "https://www.facebook.com/bartek.jakubik.1"
+  },
+  {
+    "lat": 50.2698658,
+    "lon": 18.8642588,
+    "name": "Jakub Kasprzyk",
+    "city": "Ruda Śląska",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "jakubkjkasprzyk@gmail.com",
+    "facebook": "https://www.facebook.com/jakub.kasprzyk.5030"
+  },
+  {
+    "lat": 54.5164982,
+    "lon": 18.5402738,
+    "name": "Igor Grzybowski",
+    "city": "Gdynia",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "igor.grzybowski@icloud.com",
+    "facebook": "https://www.facebook.com/igor.grzybowski.90/"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Stanisław Zawadzki",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "stanislaw042006@gmail.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100042025052339"
+  },
+  {
+    "lat": 52.2333742,
+    "lon": 21.0711489,
+    "name": "Marcin Mochocki",
+    "city": "Warszawa",
+    "wojewodztwo": "mazowieckie",
+    "description": "",
+    "email": "m.mochocki133@gmail.com",
+    "facebook": ""
+  },
+  {
+    "lat": 50.5424846,
+    "lon": 22.7209326,
+    "name": "Mateusz Bylewski",
+    "city": "Biłgoraj",
+    "wojewodztwo": "lubelskie",
+    "description": "",
+    "email": "matibylewski@icloud.com",
+    "facebook": "https://www.facebook.com/profile.php?id=100075221691204"
+  },
+  {
+    "lat": 52.4006632,
+    "lon": 16.9197326,
+    "name": "Paweł Szeląg",
+    "city": "Poznań",
+    "wojewodztwo": "wielkopolskie",
+    "description": "",
+    "email": "pk.szelag@student.uw.edu.pl",
+    "facebook": "https://www.facebook.com/vescallo"
+  },
+  {
+    "lat": 54.3482907,
+    "lon": 18.6540233,
+    "name": "Oskar Stabno",
+    "city": "Gdańsk",
+    "wojewodztwo": "pomorskie",
+    "description": "",
+    "email": "oskar.stabno@gmail.com",
+    "facebook": "https://www.facebook.com/oskar.stabno.92"
+  },
+  {
+    "lat": 53.5310477,
+    "lon": 16.0107245,
+    "name": "Maria Jackiewicz",
+    "city": "Złocieniec",
+    "wojewodztwo": "zachodniopomorskie",
+    "description": "",
+    "email": "marysia.zaborska22@gmail.com",
+    "facebook": "https://www.facebook.com/marysia.jackiewicz"
+  },
+  {
+    "lat": 51.1263106,
+    "lon": 16.9781963,
+    "name": "Miłosz Troszczyński",
+    "city": "Wrocław",
+    "wojewodztwo": "dolnośląskie",
+    "description": "",
+    "email": "m.troszczynski07@gmail.com",
+    "facebook": "https://www.facebook.com/milosztroszczynski"
+  },
+  {
+    "lat": 50.3470387,
+    "lon": 18.9231857,
+    "name": "Vladyslav Tsiurpita",
+    "city": "Bytom",
+    "wojewodztwo": "śląskie",
+    "description": "",
+    "email": "vladtsiurpita@icloud.com",
+    "facebook": ""
+  }
+
+
+];
+
+// ================= MARKERY =================
+const markers = [];
+async function geocodeCity(city) {
+  const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(city)}`;
+
+  const res = await fetch(url, {
+    headers: {
+      "Accept-Language": "pl"
+    }
+  });
+
+  const data = await res.json();
+  if (data.length === 0) return null;
+
+  return {
+    lat: parseFloat(data[0].lat),
+    lon: parseFloat(data[0].lon)
+  };
+}
+
+points.forEach(p => {
+  const color = wojColors[p.wojewodztwo] || "#000";
+
+  const marker = L.marker([p.lat, p.lon], {
+    icon: createPinIcon(color)
+  }).addTo(map);
+
+  marker.on("click", () => {
+    map.flyTo(marker.getLatLng(), 14, { duration: 2.5 });
+  });
+
+marker.bindPopup(`
+<div style="
+max-width:360px;
+font-size:13px;
+line-height:1.4;
+text-align:left;
+">
+<h3 style="margin:0 0 6px 0; font-size:15px;">
+${p.name}
+</h3>
+
+
+<b>${p.city}</b> – ${p.wojewodztwo}
+
+
+<div style="margin-top:4px; font-style:italic; color:#555;">
+${p.description}
+</div>
+
+
+<div style="margin-top:4px;">
+📧 <a href="mailto:${p.email}">${p.email}</a>
+${p.facebook ? `<br>👨🏻‍💻 <a href="${p.facebook}" target="_blank">Facebook</a>` : ""}
+</div>
+</div>
+`, { maxWidth: 380 });
+
+  // ⬇⬇⬇ TO JEST KLUCZ
+  markers.push({
+    marker,
+    text: `${p.name} ${p.city} ${p.wojewodztwo}`.toLowerCase()
+  });
+});
+// ================= WYSZUKIWANIE =================
+function searchPoints() {
+  const input = document.getElementById("search").value.toLowerCase();
+  const results = document.getElementById("results");
+  results.innerHTML = "";
+
+  markers.forEach(({ marker, text }) => {
+    if (text.includes(input)) {
+      map.addLayer(marker);
+
+      const li = document.createElement("li");
+      li.className = "result-item";
+      li.textContent = marker.getPopup().getContent().replace(/<[^>]*>/g, "");
+      li.onclick = () => {
+        map.flyTo(marker.getLatLng(), 13);
+        marker.openPopup();
+      };
+      results.appendChild(li);
+    } else {
+      map.removeLayer(marker);
+    }
+  });
+
+  if (input === "") {
+    markers.forEach(({ marker }) => map.addLayer(marker));
+    results.innerHTML = "";
+  }
+}
+map.attributionControl.remove();
+</script>
+
+</body>
+</html>
